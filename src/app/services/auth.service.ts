@@ -1,8 +1,9 @@
 import { Injectable, signal } from '@angular/core';
 import { HttpClient, HttpHeaders } from '@angular/common/http';
-import { Observable, of, tap, shareReplay, catchError, throwError } from 'rxjs';
+import { Observable, of, from, tap, shareReplay, catchError, throwError, switchMap } from 'rxjs';
 import { jwtDecode, JwtPayload } from 'jwt-decode';
 import { environment } from '../../environments/environment';
+import { sha256Hex } from '../utils/hash.util';
 
 export interface LoginResponse {
   token: string;
@@ -34,7 +35,11 @@ export class AuthService {
   constructor(private http: HttpClient) {}
 
   login(username: string, password: string): Observable<LoginResponse> {
-    return this.http.post<LoginResponse>(`${this.apiUrl}/login`, { username, password, encoding: 'plain' });
+    return from(sha256Hex(password)).pipe(
+      switchMap(hashedPassword =>
+        this.http.post<LoginResponse>(`${this.apiUrl}/login`, { username, password: hashedPassword })
+      )
+    );
   }
 
   isAuthenticated(): boolean {
@@ -144,14 +149,21 @@ export class AuthService {
 
   resetPassword(newPassword: string, currentPassword?: string): Observable<any> {
     const headers = this.getAuthHeader();
-    const payload: { password: string; currentPassword?: string; encoding: string } = {
-      password: newPassword,
-      encoding: 'plain'
-    };
-    if (currentPassword !== undefined) {
-      payload.currentPassword = currentPassword;
-    }
-    return this.http.put(`${this.apiUrl}/user/password`, payload, { headers });
+    const hashesPromise = currentPassword !== undefined
+      ? Promise.all([sha256Hex(newPassword), sha256Hex(currentPassword)])
+      : Promise.all([sha256Hex(newPassword), Promise.resolve(undefined)]);
+
+    return from(hashesPromise).pipe(
+      switchMap(([hashedNew, hashedCurrent]) => {
+        const payload: { password: string; currentPassword?: string } = {
+          password: hashedNew
+        };
+        if (hashedCurrent !== undefined) {
+          payload.currentPassword = hashedCurrent;
+        }
+        return this.http.put(`${this.apiUrl}/user/password`, payload, { headers });
+      })
+    );
   }
 
   refreshToken(): Observable<{ token: string }> {

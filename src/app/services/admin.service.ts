@@ -1,6 +1,7 @@
 import { Injectable } from '@angular/core';
-import { Observable } from 'rxjs';
+import { Observable, from, switchMap } from 'rxjs';
 import { HttpService } from './http.service';
+import { sha256Hex } from '../utils/hash.util';
 
 export interface AdminChampionship {
   id?: number;
@@ -250,7 +251,18 @@ export class AdminService {
   }
 
   enablePwdReset(userId: string, tempPassword?: string): Observable<any> {
-    return this.http.genericPut(`admin/users/${userId}/enable-pwd-reset`, { tempPassword });
+    const trimmed = tempPassword?.trim();
+    if (!trimmed) {
+      return this.http.genericPut(`admin/users/${userId}/enable-pwd-reset`, {});
+    }
+    return from(sha256Hex(trimmed)).pipe(
+      switchMap(hashed =>
+        this.http.genericPut(`admin/users/${userId}/enable-pwd-reset`, {
+          tempPassword: hashed,
+          encoding: 'sha256'
+        })
+      )
+    );
   }
 
   disablePwdReset(userId: string): Observable<any> {
