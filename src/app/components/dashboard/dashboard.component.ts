@@ -24,13 +24,14 @@ import { MoreMenuService } from '../../services/more-menu.service';
 import { HapticService } from '../../services/haptic.service';
 import { LoadingService } from '../../services/loading.service';
 import { PullToRefreshComponent } from '../pull-to-refresh/pull-to-refresh.component';
+import { NotificationBellComponent } from '../notification-bell/notification-bell.component';
 
 @Component({
   selector: 'app-dashboard',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   encapsulation: ViewEncapsulation.None,
-  imports: [CommonModule, MatCardModule, MatButtonModule, MatMenuModule, MatIconModule, MatExpansionModule, TimeFormatPipe, TranslatePipe, PullToRefreshComponent],
+  imports: [CommonModule, MatCardModule, MatButtonModule, MatMenuModule, MatIconModule, MatExpansionModule, TimeFormatPipe, TranslatePipe, PullToRefreshComponent, NotificationBellComponent],
   animations: [
     trigger('cardAnimation', [
       transition(':enter', [
@@ -57,6 +58,46 @@ export class DashboardComponent implements OnInit, OnDestroy {
   userInfo?: UserInfo;
   championshipId: number = 0;
   totalRaces?: number;
+
+  showResetModal: boolean = false;
+  resetModalLoading: boolean = false;
+  resetModalMessage: string | null = null;
+  resetModalSuccess: boolean = false;
+
+  openRequestResetModal(): void {
+    this.showResetModal = true;
+    this.resetModalLoading = false;
+    this.resetModalMessage = null;
+    this.resetModalSuccess = false;
+    this.cdr.markForCheck();
+  }
+
+  closeRequestResetModal(): void {
+    this.showResetModal = false;
+    this.cdr.markForCheck();
+  }
+
+  confirmRequestReset(): void {
+    this.resetModalLoading = true;
+    this.resetModalMessage = null;
+    this.cdr.markForCheck();
+
+    this.authService.requestPasswordReset().subscribe({
+      next: (res) => {
+        this.resetModalLoading = false;
+        this.resetModalSuccess = true;
+        this.resetModalMessage = res.message || 'Richiesta inviata all\'amministratore con successo!';
+        this.cdr.markForCheck();
+      },
+      error: (err) => {
+        this.resetModalLoading = false;
+        this.resetModalSuccess = false;
+        this.resetModalMessage = err.error?.error || 'Errore durante l\'invio della richiesta.';
+        this.cdr.markForCheck();
+      }
+    });
+  }
+
 
   // New boolean flags for button visibility
   showLineupsButton: boolean = false;
@@ -114,16 +155,23 @@ export class DashboardComponent implements OnInit, OnDestroy {
   }
 
   ngOnInit(): void {
+    this.loggedUserId = this.authService.getUserId();
     this.authService.getUserInfo().subscribe({
       next: (info) => {
         this.userInfo = info;
+        if (info?.id) {
+          this.loggedUserId = String(info.id);
+        }
         this.cdr.markForCheck();
       },
       error: () => {}
     });
 
     this.championshipService.getChampIdObs().pipe(takeUntilDestroyed(this.destroyRef)).subscribe((champId: number) => {
-      champId > 0 && this.loadDashboardData(champId);
+      this.loggedUserId = this.authService.getUserId();
+      if (champId > 0) {
+        this.loadDashboardData(champId);
+      }
       this.cdr.markForCheck();
     });
 
@@ -526,14 +574,30 @@ export class DashboardComponent implements OnInit, OnDestroy {
   }
 
   goTo(path: string, extras?: number | string | NavigationExtras): void {
-    if (path === 'motogp-results') {
-      this.router.navigate(['/motogp-results', this.championshipId, extras]);
-    } else if (extras === undefined || extras === null) {
-      this.router.navigate([`/${path}`]);
-    } else if (typeof extras === 'object') {
-      this.router.navigate([`/${path}`], extras);
+    const cleanPath = path.replace(/^\//, '');
+    if (cleanPath === 'motogp-results') {
+      if (extras !== undefined && extras !== null && typeof extras !== 'object') {
+        this.router.navigate(['/motogp-results', this.championshipId, extras]);
+      } else {
+        this.router.navigate(['/motogp-results'], typeof extras === 'object' ? extras : undefined);
+      }
+      return;
+    }
+
+    if (cleanPath === 'calendar' || cleanPath === 'teams' || cleanPath === 'achievements' || cleanPath === 'standings-breakdown') {
+      const navExtras = extras && typeof extras === 'object' && ('queryParams' in extras || 'fragment' in extras)
+        ? extras
+        : undefined;
+      this.router.navigate([`/${cleanPath}`], navExtras);
+      return;
+    }
+
+    if (extras !== undefined && extras !== null && typeof extras !== 'object') {
+      this.router.navigate([`/${cleanPath}`, extras]);
+    } else if (extras && typeof extras === 'object' && ('queryParams' in extras || 'fragment' in extras)) {
+      this.router.navigate([`/${cleanPath}`], extras);
     } else {
-      this.router.navigate([`/${path}`, extras]);
+      this.router.navigate([`/${cleanPath}`]);
     }
   }
 

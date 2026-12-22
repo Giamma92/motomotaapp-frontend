@@ -136,6 +136,12 @@ export class AuthService {
     return roles?.includes('Admin') || false;
   }
 
+  requestPasswordReset(username?: string): Observable<any> {
+    const token = this.getToken();
+    const headers = token ? this.getAuthHeader() : undefined;
+    return this.http.post(`${this.apiUrl}/request-password-reset`, { username }, { headers });
+  }
+
   resetPassword(newPassword: string, currentPassword?: string): Observable<any> {
     const headers = this.getAuthHeader();
     const payload: { password: string; currentPassword?: string; encoding: string } = {

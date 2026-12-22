@@ -95,7 +95,7 @@ export interface ParticipantCard {
       </header>
 
       <main class="main-content" @cardAnimation>
-        <app-pull-to-refresh [isRefreshing]="loading" (refresh)="reload($event)"></app-pull-to-refresh>
+        <app-pull-to-refresh [isRefreshing]="isRefreshing" (refresh)="reload($event)"></app-pull-to-refresh>
         <!-- ── MotoGP Skeleton Loader for Race Detail ── -->
         <div *ngIf="loading" class="w-full space-y-4" aria-hidden="true">
           <div class="sk-racing-card p-6 rounded-3xl" style="height: 180px;">
@@ -581,7 +581,7 @@ export interface ParticipantCard {
                 <button
                   type="button"
                   class="popular-pick-chip"
-                  *ngFor="let pick of popularPicks"
+                  *ngFor="let pick of popularPicks; trackBy: trackByPickName"
                   [class.popular-pick-chip--active]="selectedRiderFilter === pick.riderName"
                   (click)="toggleRiderFilter(pick.riderName)">
                   <span class="pick-num" *ngIf="pick.number">#{{ pick.number }}</span>
@@ -944,7 +944,7 @@ export interface ParticipantCard {
             <div class="motogp-podium-grid" *ngIf="topThreeMotoGP.length > 0">
               <div
                 class="podium-item"
-                *ngFor="let res of topThreeMotoGP; let idx = index"
+                *ngFor="let res of topThreeMotoGP; let idx = index; trackBy: trackByMotoGPResult"
                 [ngClass]="'podium-item--' + (idx + 1)">
                 <div class="podium-rank-badge">
                   <span>P{{ motogpSessionFilter === 'race' ? (res.race_position || (idx + 1)) : (motogpSessionFilter === 'sprint' ? (res.sprint_position || (idx + 1)) : (res.qualifying_scoring_position || res.qualifying_position || (idx + 1))) }}</span>
@@ -1052,9 +1052,10 @@ export interface ParticipantCard {
     </div>
   `
 })
-export class RaceDetailComponent implements OnInit {
+export class RaceDetailComponent implements OnInit, OnDestroy {
   raceId: string | null = null;
   raceName = '';
+  isRefreshing = false;
 
   sectionFilter: 'all' | 'participants' | 'motogp' | 'admin' = 'all';
   managerViewMode: 'compact' | 'cards' = 'compact';
@@ -1143,7 +1144,13 @@ export class RaceDetailComponent implements OnInit {
   }
 
   reload(done?: () => void): void {
-    if (!this.currentChampId || !this.raceId) { done?.(); return; }
+    if (!this.currentChampId || !this.raceId) {
+      this.isRefreshing = false;
+      done?.();
+      return;
+    }
+    this.isRefreshing = true;
+    this.cdr.markForCheck();
     this.raceDetailService.getRaceDetails(this.currentChampId, this.raceId, { allUsers: true, allCalendar: false }).subscribe({
       next: (data) => {
         this.lineups = data.lineups ?? [];
@@ -1151,65 +1158,81 @@ export class RaceDetailComponent implements OnInit {
         this.bets = data.bets ?? [];
         this.setMotoGPResults(data.motogpResults ?? []);
         this.loading = false;
+        this.isRefreshing = false;
         this.cdr.markForCheck();
         done?.();
       },
-      error: () => done?.()
+      error: () => {
+        this.isRefreshing = false;
+        this.cdr.markForCheck();
+        done?.();
+      }
     });
   }
 
   ngOnInit(): void {
-    const requestedTab = this.route.snapshot.queryParamMap.get('tab') as any;
-    if (['hub', 'participants', 'motogp', 'admin'].includes(requestedTab)) {
-      this.activeTab = requestedTab;
-    }
-    this.route.paramMap.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(params => {
-      const nextRaceId = params.get('id');
-      if (nextRaceId && nextRaceId !== this.raceId) {
-        this.raceId = nextRaceId;
-        if (this.currentChampId > 0) {
-          this.loading = true;
-          this.reload();
-        }
-      } else {
-        this.raceId = nextRaceId;
+    this.route.queryParamMap.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(qMap => {
+      const requestedTab = qMap.get('tab') as any;
+      if (['hub', 'participants', 'motogp', 'admin'].includes(requestedTab)) {
+        this.activeTab = requestedTab;
+        this.cdr.markForCheck();
       }
     });
+
+    this.route.paramMap.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(pMap => {
+      const nextRaceId = pMap.get('id');
+      const changed = nextRaceId !== this.raceId;
+      this.raceId = nextRaceId;
+      if (changed && this.currentChampId > 0 && this.raceId) {
+        this.loadAllRaceData(this.currentChampId, this.raceId);
+      }
+    });
+
     this.championshipService.getChampIdObs().pipe(takeUntilDestroyed(this.destroyRef)).subscribe((champId: number) => {
       this.currentChampId = champId;
-      if (!champId || !this.raceId) { this.loading = false; this.cdr.markForCheck(); return; }
+      if (!champId || !this.raceId) {
+        this.loading = false;
+        this.cdr.markForCheck();
+        return;
+      }
+      this.loadAllRaceData(champId, this.raceId);
+    });
+  }
 
-      // Data
-      this.raceDetailService.getRaceDetails(champId, this.raceId!, { allUsers: true, allCalendar: false }).subscribe({
-        next: (data) => {
-          this.lineups = data.lineups ?? [];
-          this.sprints = data.sprints ?? [];
-          this.bets = data.bets ?? [];
-          this.setMotoGPResults(data.motogpResults ?? []);
-          this.loading = false;
-          this.cdr.markForCheck();
-        },
-        error: (err) => { console.error('Error fetching race details:', err); this.loading = false; this.cdr.markForCheck(); }
-      });
+  private loadAllRaceData(champId: number, raceId: string): void {
+    this.loading = true;
+    this.cdr.markForCheck();
 
-      // Schedule logic + race name
-      this.raceDetailService.getCalendarRace(champId, this.raceId).subscribe({
-        next: (race) => {
-          this.calendarRace = race;
-          this.raceName = race?.race_id?.name ?? '';
-          this.championshipService.getChampionshipConfig(champId).subscribe({
-            next: (config) => {
-              this.championshipTimeZone = config?.timezone || DateUtils.DEFAULT_CHAMPIONSHIP_TIMEZONE;
-              this.showLineups = true;
-              this.showSprintBet = this.raceScheduleService.canShowSprintBetResults(race, this.championshipTimeZone);
-              this.showRaceBet = this.raceScheduleService.canShowRaceBetResults(race, this.championshipTimeZone);
-              this.cdr.markForCheck();
-            },
-            error: (err) => { console.error('Error fetching championship config:', err); this.cdr.markForCheck(); }
-          });
-        },
-        error: (err) => { console.error('Error fetching race info:', err); this.cdr.markForCheck(); }
-      });
+    // Data
+    this.raceDetailService.getRaceDetails(champId, raceId, { allUsers: true, allCalendar: false }).subscribe({
+      next: (data) => {
+        this.lineups = data.lineups ?? [];
+        this.sprints = data.sprints ?? [];
+        this.bets = data.bets ?? [];
+        this.setMotoGPResults(data.motogpResults ?? []);
+        this.loading = false;
+        this.cdr.markForCheck();
+      },
+      error: (err) => { console.error('Error fetching race details:', err); this.loading = false; this.cdr.markForCheck(); }
+    });
+
+    // Schedule logic + race name
+    this.raceDetailService.getCalendarRace(champId, raceId).subscribe({
+      next: (race) => {
+        this.calendarRace = race;
+        this.raceName = race?.race_id?.name ?? '';
+        this.championshipService.getChampionshipConfig(champId).subscribe({
+          next: (config) => {
+            this.championshipTimeZone = config?.timezone || DateUtils.DEFAULT_CHAMPIONSHIP_TIMEZONE;
+            this.showLineups = true;
+            this.showSprintBet = this.raceScheduleService.canShowSprintBetResults(race, this.championshipTimeZone);
+            this.showRaceBet = this.raceScheduleService.canShowRaceBetResults(race, this.championshipTimeZone);
+            this.cdr.markForCheck();
+          },
+          error: (err) => { console.error('Error fetching championship config:', err); this.cdr.markForCheck(); }
+        });
+      },
+      error: (err) => { console.error('Error fetching race info:', err); this.cdr.markForCheck(); }
     });
   }
 
@@ -1386,7 +1409,11 @@ export class RaceDetailComponent implements OnInit {
   }
 
   goToMotoGPResults(): void {
-    if (this.calendarRace) {
+    const champId = this.currentChampId || this.calendarRace?.championship_id;
+    const calId = this.calendarRace?.id || this.raceId;
+    if (champId && calId) {
+      this.router.navigate(['/motogp-results', champId, calId]);
+    } else if (this.calendarRace) {
       const targetRound = this.calendarRace.race_order || this.calendarRace.race_id?.id || this.calendarRace.id;
       this.router.navigate(['/motogp-results'], { queryParams: { round: targetRound } });
     } else {
@@ -1399,6 +1426,29 @@ export class RaceDetailComponent implements OnInit {
     return this.isBetSuccessful(bet) ? 'outcome-tag--win' : 'outcome-tag--loss';
   }
 
+  get hasQualifyingMotoGPResults(): boolean {
+    return (this.motogpResults || []).some(r =>
+      (r.qualifying_scoring_position != null && Number(r.qualifying_scoring_position) > 0) ||
+      (r.qualifying_position != null && Number(r.qualifying_position) > 0) ||
+      (r.qualifying_scoring_points != null && Number(r.qualifying_scoring_points) > 0) ||
+      (r.qualifying_points != null && Number(r.qualifying_points) > 0)
+    );
+  }
+
+  get hasSprintMotoGPResults(): boolean {
+    return (this.motogpResults || []).some(r =>
+      (r.sprint_position != null && Number(r.sprint_position) > 0) ||
+      (r.sprint_points != null && Number(r.sprint_points) > 0)
+    );
+  }
+
+  get hasRaceMotoGPResults(): boolean {
+    return (this.motogpResults || []).some(r =>
+      (r.race_position != null && Number(r.race_position) > 0) ||
+      (r.race_points != null && Number(r.race_points) > 0)
+    );
+  }
+
   getParticipantLineupTotalScore(lineup: LineupsResult | null): number | null {
     if (!lineup) return null;
     const qRiderId = Number((lineup.qualifying_rider_id as any)?.id ?? lineup.qualifying_rider_id);
@@ -1406,11 +1456,11 @@ export class RaceDetailComponent implements OnInit {
 
     let qScore: number | null = null;
     let rScore: number | null = null;
-    if (qRiderId) {
+    if (qRiderId && this.hasQualifyingMotoGPResults) {
       const qRes = this.findMotoGpResultByRider(qRiderId);
       if (qRes) qScore = Number(qRes.qualifying_scoring_points ?? qRes.qualifying_points ?? 0);
     }
-    if (rRiderId) {
+    if (rRiderId && this.hasRaceMotoGPResults) {
       const rRes = this.findMotoGpResultByRider(rRiderId);
       if (rRes) rScore = Number(rRes.race_points ?? 0);
     }
@@ -1477,12 +1527,12 @@ export class RaceDetailComponent implements OnInit {
 
       let qualifyingScore: number | null = null;
       let raceScore: number | null = null;
-      if (qRider) {
+      if (qRider && this.hasQualifyingMotoGPResults) {
         const qId = Number(qRider.id ?? qRider);
         const qRes = this.findMotoGpResultByRider(qId);
         if (qRes) qualifyingScore = Number(qRes.qualifying_scoring_points ?? qRes.qualifying_points ?? 0);
       }
-      if (rRider) {
+      if (rRider && this.hasRaceMotoGPResults) {
         const rId = Number(rRider.id ?? rRider);
         const rRes = this.findMotoGpResultByRider(rId);
         if (rRes) raceScore = Number(rRes.race_points ?? 0);
@@ -1885,11 +1935,16 @@ export class RaceDetailComponent implements OnInit {
   }
   hasBetOutcome(bet: BetResult | null | undefined): boolean {
     if (!bet) return false;
+    if (this.bets.includes(bet)) {
+      if (!this.hasRaceMotoGPResults) return false;
+    } else if (this.sprints.includes(bet)) {
+      if (!this.hasSprintMotoGPResults) return false;
+    }
     const outcome = bet.outcome;
     return outcome !== null && outcome !== undefined && String(outcome).trim() !== '';
   }
   isBetSuccessful(bet: BetResult | null | undefined): boolean {
-    if (!bet) return false;
+    if (!bet || !this.hasBetOutcome(bet)) return false;
     return this.isResultPositive(bet.outcome, bet.points);
   }
   getBetStatusLabel(bet: BetResult | null | undefined): string {
@@ -1912,6 +1967,7 @@ export class RaceDetailComponent implements OnInit {
     return `${this.getBetStatusLabel(bet)} ${this.formatSignedPoints(delta)}`;
   }
   getLineupQualifyingScore(): number | null {
+    if (!this.hasQualifyingMotoGPResults) return null;
     const riderId = Number((this.myLineup?.qualifying_rider_id as any)?.id ?? this.myLineup?.qualifying_rider_id);
     if (!riderId) return null;
     const result = this.findMotoGpResultByRider(riderId);
@@ -1919,6 +1975,7 @@ export class RaceDetailComponent implements OnInit {
     return Number(result.qualifying_scoring_points ?? result.qualifying_points ?? 0);
   }
   getLineupRaceScore(): number | null {
+    if (!this.hasRaceMotoGPResults) return null;
     const riderId = Number((this.myLineup?.race_rider_id as any)?.id ?? this.myLineup?.race_rider_id);
     if (!riderId) return null;
     const result = this.findMotoGpResultByRider(riderId);
@@ -2072,6 +2129,15 @@ export class RaceDetailComponent implements OnInit {
       const posB = b.qualifying_position ?? b.qualifying_scoring_position ?? Number.MAX_SAFE_INTEGER;
       return posA - posB;
     });
+    if (!this.hasRaceMotoGPResults) {
+      if (this.hasSprintMotoGPResults) {
+        this.motogpSessionFilter = 'sprint';
+      } else if (this.hasQualifyingMotoGPResults) {
+        this.motogpSessionFilter = 'qualifying';
+      }
+    } else {
+      this.motogpSessionFilter = 'race';
+    }
     this.qualifyingScoringDrafts = this.motogpResults.reduce((acc, result) => {
       acc[result.id] = result.qualifying_scoring_position ?? result.qualifying_position ?? null;
       return acc;
@@ -2090,4 +2156,5 @@ export class RaceDetailComponent implements OnInit {
 
   trackByUser = (_: number, item: { user_id: any }) => item?.user_id?.id ?? item?.user_id?.email ?? _;
   trackByMotoGPResult = (_: number, item: MotoGPStoredResult) => item.id;
+  trackByPickName = (_: number, item: { riderName: string }) => item.riderName;
 }

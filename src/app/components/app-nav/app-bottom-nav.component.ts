@@ -1,4 +1,4 @@
-import { Component, inject, DestroyRef } from '@angular/core';
+import { Component, inject, DestroyRef, effect, ChangeDetectorRef } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { CommonModule } from '@angular/common';
 import { Router, RouterLink, RouterLinkActive, NavigationEnd } from '@angular/router';
@@ -84,6 +84,7 @@ export class AppBottomNavComponent {
   public moreMenu = inject(MoreMenuService);
   private destroyRef = inject(DestroyRef);
   private notificationService = inject(InAppNotificationService);
+  private cdr = inject(ChangeDetectorRef);
 
   currentUrl = '/';
   unreadCount = 0;
@@ -103,19 +104,31 @@ export class AppBottomNavComponent {
     ).subscribe(e => {
       this.currentUrl = e.urlAfterRedirects;
       this.moreMenu.close();
+      this.cdr.markForCheck();
     });
 
     this.notificationService.unreadCount$
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe(count => {
         this.unreadCount = count;
+        this.cdr.markForCheck();
       });
+
+    effect(() => {
+      this.authService.tokenSignal();
+      this.currentUrl = this.router.url;
+      this.cdr.markForCheck();
+    });
+  }
+
+  get isPrimaryRoute(): boolean {
+    const clean = this.currentUrl.split('?')[0].split('#')[0];
+    return clean === '/' || clean === '/dashboard' || clean === '/calendar' || clean === '/teams' || clean === '/all-teams' || clean === '/standings-breakdown';
   }
 
   get isVisible(): boolean {
     if (!this.authService.tokenSignal()) return false;
-    const url = this.currentUrl;
-    return !url.startsWith('/login') && !url.startsWith('/reset-password') && !url.startsWith('/admin');
+    return this.isPrimaryRoute;
   }
 
   get isMoreActive(): boolean {
