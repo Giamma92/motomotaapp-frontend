@@ -346,7 +346,7 @@ import { Subscription } from 'rxjs';
     }
 
     /* Light Theme */
-    [data-theme='light'] .notification-dropdown {
+    :host-context([data-theme='light']) .notification-dropdown {
       background:
         radial-gradient(120% 80% at 50% 0%, rgba(255, 255, 255, 0.85) 0%, rgba(255, 255, 255, 0.2) 60%, transparent 100%),
         linear-gradient(165deg, rgba(255, 255, 255, 0.94) 0%, rgba(244, 246, 250, 0.97) 100%);
@@ -355,34 +355,34 @@ import { Subscription } from 'rxjs';
         inset 0 1px 1px 0 rgba(255, 255, 255, 1),
         0 20px 48px -10px rgba(0, 0, 0, 0.18);
     }
-    [data-theme='light'] .dropdown-header {
+    :host-context([data-theme='light']) .dropdown-header {
       background: rgba(245, 247, 250, 0.8);
       border-bottom-color: rgba(0, 0, 0, 0.06);
     }
-    [data-theme='light'] .dropdown-title {
+    :host-context([data-theme='light']) .dropdown-title {
       color: #18181b;
     }
-    [data-theme='light'] .notification-item {
+    :host-context([data-theme='light']) .notification-item {
       border-bottom-color: rgba(0, 0, 0, 0.05);
     }
-    [data-theme='light'] .notification-item:hover {
+    :host-context([data-theme='light']) .notification-item:hover {
       background: rgba(0, 0, 0, 0.03);
     }
-    [data-theme='light'] .notification-item.unread {
+    :host-context([data-theme='light']) .notification-item.unread {
       background: rgba(200, 16, 46, 0.04);
     }
-    [data-theme='light'] .notif-icon {
+    :host-context([data-theme='light']) .notif-icon {
       background: #f4f4f5;
       color: #c8102e;
       border-color: rgba(0, 0, 0, 0.06);
     }
-    [data-theme='light'] .notif-title {
+    :host-context([data-theme='light']) .notif-title {
       color: #18181b;
     }
-    [data-theme='light'] .notif-body {
+    :host-context([data-theme='light']) .notif-body {
       color: #52525b;
     }
-    [data-theme='light'] .notif-time {
+    :host-context([data-theme='light']) .notif-time {
       color: #71717a;
     }
 

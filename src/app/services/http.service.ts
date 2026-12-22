@@ -20,8 +20,13 @@ export class HttpService {
    * @param url - The URL to make the request to
    * @returns An Observable of the response
    */
-  genericGet<T>(url: string): Observable<T> {
-    const headers = this.authService.getAuthHeader();
+  genericGet<T>(url: string, extraHeaders?: Record<string, string>): Observable<T> {
+    let headers = this.authService.getAuthHeader();
+    if (extraHeaders) {
+      Object.entries(extraHeaders).forEach(([key, value]) => {
+        headers = headers.set(key, value);
+      });
+    }
     return this.http.get<T>(`${this.apiUrl}/${url}`, { headers });
   }
 

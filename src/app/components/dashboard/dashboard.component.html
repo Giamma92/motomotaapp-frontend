@@ -161,6 +161,24 @@
         <div class="h-10 bg-zinc-800/50 rounded-xl mb-2"></div>
       </div>
 
+      <!-- Fantasy Team Error / Empty State -->
+      <section
+        *ngIf="!loadingTeam && !fantasyTeam"
+        class="cockpit-card team-quota-card border text-center py-6 px-4"
+        [ngClass]="theme.mode() === 'light'
+          ? 'bg-white/95 border-black/[0.08] text-zinc-700'
+          : 'bg-zinc-900/90 border-white/10 text-zinc-300'">
+        <i class="fa-solid text-2xl mb-2"
+           [ngClass]="errorTeam ? 'fa-triangle-exclamation text-red-500' : 'fa-people-group text-zinc-400'"></i>
+        <p class="text-sm font-bold m-0">
+          {{ errorTeam ? 'Impossibile caricare il tuo team.' : 'Nessun Fantasy Team associato a questa stagione.' }}
+        </p>
+        <button *ngIf="errorTeam" type="button" (click)="reload()"
+                class="mt-3 px-4 py-1.5 rounded-xl bg-red-600 hover:bg-red-700 text-white text-xs font-black cursor-pointer">
+          Riprova
+        </button>
+      </section>
+
       <!-- Active Fantasy Team Card -->
       <section
         *ngIf="!loadingTeam && !errorTeam && fantasyTeam"
@@ -616,30 +634,31 @@
             <i class="fa-solid fa-chevron-down text-[10px] transition-transform duration-200 group-open:rotate-180"></i>
           </summary>
 
-          <div class="px-3 pb-2.5 pt-1 flex flex-col gap-1 text-xs border-t border-white/5">
+          <div class="px-3 pb-2.5 pt-1 flex flex-col gap-1 text-xs border-t"
+               [ngClass]="theme.mode() === 'light' ? 'border-black/5' : 'border-white/5'">
             <div class="flex items-center justify-between py-1">
-              <span class="flex items-center gap-1.5 text-zinc-400">
+              <span class="flex items-center gap-1.5" [ngClass]="theme.mode() === 'light' ? 'text-zinc-600' : 'text-zinc-400'">
                 <i class="fa-solid fa-stopwatch text-sky-400 text-[11px]"></i> {{ 'common.qualifying' | t }}
               </span>
-              <span class="font-bold text-zinc-300">
+              <span class="font-bold" [ngClass]="theme.mode() === 'light' ? 'text-zinc-800' : 'text-zinc-300'">
                 {{ getQualifyingDay(nextCalendarRace.event_date) }} • {{ nextCalendarRace.qualifications_time ?? '10:00:00' | timeFormat }}
               </span>
             </div>
 
             <div class="flex items-center justify-between py-1">
-              <span class="flex items-center gap-1.5 text-zinc-400">
+              <span class="flex items-center gap-1.5" [ngClass]="theme.mode() === 'light' ? 'text-zinc-600' : 'text-zinc-400'">
                 <i class="fa-solid fa-bolt text-amber-400 text-[11px]"></i> {{ 'common.sprint' | t }}
               </span>
-              <span class="font-bold text-zinc-300">
+              <span class="font-bold" [ngClass]="theme.mode() === 'light' ? 'text-zinc-800' : 'text-zinc-300'">
                 {{ getSprintDay(nextCalendarRace.event_date) }} • {{ nextCalendarRace.sprint_time ?? '15:00:00' | timeFormat }}
               </span>
             </div>
 
             <div class="flex items-center justify-between py-1">
-              <span class="flex items-center gap-1.5 text-zinc-400">
+              <span class="flex items-center gap-1.5" [ngClass]="theme.mode() === 'light' ? 'text-zinc-600' : 'text-zinc-400'">
                 <i class="fa-solid fa-flag-checkered text-red-500 text-[11px]"></i> {{ 'common.race' | t }}
               </span>
-              <span class="font-bold text-zinc-300">
+              <span class="font-bold" [ngClass]="theme.mode() === 'light' ? 'text-zinc-800' : 'text-zinc-300'">
                 {{ getRaceDay(nextCalendarRace.event_date) }} • {{ nextCalendarRace.event_time ?? '14:00:00' | timeFormat }}
               </span>
             </div>
@@ -967,23 +986,30 @@
           <i class="fa-solid fa-chevron-down text-[10px] transition-transform duration-200 group-open:rotate-180"></i>
         </summary>
 
-        <div class="p-4 pt-1 flex flex-col gap-2.5 text-xs border-t border-white/5">
+        <div class="p-4 pt-1 flex flex-col gap-2.5 text-xs border-t"
+             [ngClass]="theme.mode() === 'light' ? 'border-black/5' : 'border-white/5'">
           <div class="grid grid-cols-2 gap-2 text-[11px]">
-            <div class="p-2.5 rounded-xl border border-white/5 bg-zinc-950/40">
+            <div class="p-2.5 rounded-xl border"
+                 [ngClass]="theme.mode() === 'light' ? 'border-black/5 bg-zinc-50' : 'border-white/5 bg-zinc-950/40'">
               <span class="text-zinc-500 block">{{ 'dashboard.championship.season' | t }}</span>
-              <strong class="text-zinc-200">{{ championshipConfig.season }}</strong>
+              <strong [ngClass]="theme.mode() === 'light' ? 'text-zinc-900' : 'text-zinc-200'">{{ championshipConfig.season }}</strong>
             </div>
-            <div class="p-2.5 rounded-xl border border-white/5 bg-zinc-950/40">
+            <div class="p-2.5 rounded-xl border"
+                 [ngClass]="theme.mode() === 'light' ? 'border-black/5 bg-zinc-50' : 'border-white/5 bg-zinc-950/40'">
               <span class="text-zinc-500 block">{{ 'common.timezone' | t }}</span>
-              <strong class="text-zinc-200">{{ championshipConfig.timezone || 'Europe/Rome' }}</strong>
+              <strong [ngClass]="theme.mode() === 'light' ? 'text-zinc-900' : 'text-zinc-200'">{{ championshipConfig.timezone || 'Europe/Rome' }}</strong>
             </div>
-            <div class="p-2.5 rounded-xl border border-white/5 bg-zinc-950/40">
+            <div class="p-2.5 rounded-xl border"
+                 [ngClass]="theme.mode() === 'light' ? 'border-black/5 bg-zinc-50' : 'border-white/5 bg-zinc-950/40'">
               <span class="text-zinc-500 block">{{ 'dashboard.championship.lineupLimit' | t }}</span>
-              <strong class="text-zinc-200">{{ maxLineups }} {{ 'dashboard.championship.presences' | t }}</strong>
+              <strong [ngClass]="theme.mode() === 'light' ? 'text-zinc-900' : 'text-zinc-200'">{{ maxLineups }} {{ 'dashboard.championship.presences' | t }}</strong>
             </div>
-            <div class="p-2.5 rounded-xl border border-white/5 bg-zinc-950/40">
+            <div class="p-2.5 rounded-xl border"
+                 [ngClass]="theme.mode() === 'light' ? 'border-black/5 bg-zinc-50' : 'border-white/5 bg-zinc-950/40'">
               <span class="text-zinc-500 block">{{ 'dashboard.championship.status' | t }}</span>
-              <strong class="text-emerald-400">{{ 'dashboard.championship.active' | t }}</strong>
+              <strong [ngClass]="championshipConfig.is_active === false ? 'text-zinc-500' : (theme.mode() === 'light' ? 'text-emerald-600' : 'text-emerald-400')">
+                {{ (championshipConfig.is_active === false ? 'Inattivo' : ('dashboard.championship.active' | t)) }}
+              </strong>
             </div>
           </div>
         </div>

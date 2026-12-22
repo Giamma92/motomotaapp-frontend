@@ -462,6 +462,9 @@ export class SplashScreenComponent implements OnInit, OnDestroy {
 
   @HostListener('window:keydown', ['$event'])
   onKeydown(event: KeyboardEvent): void {
+    if (!this.isVisible || this.isFading) {
+      return;
+    }
     if (event.key === 'Escape' || event.key === ' ' || event.key === 'Enter') {
       this.dismissFast();
     }
@@ -569,7 +572,7 @@ export class SplashScreenComponent implements OnInit, OnDestroy {
   }
 
   dismissFast(): void {
-    if (this.isFading) return;
+    if (!this.isVisible || this.isFading) return;
     this.timeouts.forEach(t => clearTimeout(t));
     this.isLaunched = true;
     this.litCount = 0;

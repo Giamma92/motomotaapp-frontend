@@ -1,5 +1,6 @@
 // src/app/components/all-teams/all-teams.component.ts
-import { Component, OnInit, ViewEncapsulation } from '@angular/core';
+import { Component, OnInit, ViewEncapsulation, DestroyRef, inject } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { CommonModule } from '@angular/common';
 import { Router } from '@angular/router';
 import { DashboardService, FantasyTeam, Rider, ChampionshipRider, StandingsRow } from '../../services/dashboard.service';
@@ -263,6 +264,8 @@ export class AllTeamsComponent implements OnInit {
   private ridersQualifyingCount: Map<string, number> = new Map<string, number>();
   private ridersRaceCount: Map<string, number> = new Map<string, number>();
 
+  private destroyRef = inject(DestroyRef);
+
   constructor(
     private dashboardService: DashboardService,
     private championshipService: ChampionshipService,
@@ -273,7 +276,7 @@ export class AllTeamsComponent implements OnInit {
   ) {}
 
   ngOnInit(): void {
-    this.championshipService.getChampIdObs().subscribe((champId: number) => {
+    this.championshipService.getChampIdObs().pipe(takeUntilDestroyed(this.destroyRef)).subscribe((champId: number) => {
       if (champId == 0) return;
       this.champId = champId;
       this.loadAll();

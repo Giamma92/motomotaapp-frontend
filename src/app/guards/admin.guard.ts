@@ -10,8 +10,8 @@ export class AdminGuard implements CanActivate {
 
   constructor(private authService: AuthService, private router: Router) {}
 
-  canActivate(route: ActivatedRouteSnapshot): boolean {
-    return this.isAdmin();
+  canActivate(route: ActivatedRouteSnapshot): boolean | UrlTree {
+    return this.isAdmin() ? true : this.router.parseUrl('/');
   }
 
   isAdmin(): boolean {

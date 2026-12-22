@@ -1,4 +1,5 @@
-import { Component, OnInit, OnDestroy, AfterViewInit, ViewChild, ElementRef, NgZone } from '@angular/core';
+import { Component, OnInit, OnDestroy, AfterViewInit, ViewChild, ElementRef, NgZone, DestroyRef, inject } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Router, ActivatedRoute, RouterLink } from '@angular/router';
@@ -200,22 +201,89 @@ export class StandingsBreakdownComponent implements OnInit, AfterViewInit, OnDes
     public theme: ThemeService
   ) {}
 
+  private destroyRef = inject(DestroyRef);
   currentChampId = 0;
+  readonly currentYear = new Date().getFullYear();
 
   reload(done?: () => void): void {
     if (!this.currentChampId) { done?.(); return; }
+    this.loadChampionshipData(this.currentChampId, done);
+  }
+
+  private loadChampionshipData(champId: number, done?: () => void): void {
+    let pending = 3;
+    const markDone = () => {
+      pending--;
+      if (pending <= 0) {
+        done?.();
+      }
+    };
+
     this.loadingStandings = true;
+    this.errorStandings = false;
     this.loadingMotoGP = true;
-    this.dashboardService.getClassification(this.currentChampId).subscribe({
-      next: (data) => {
+    this.errorMotoGP = false;
+    this.dashboardService.getAllRiders(champId).subscribe({
+      next: (riders: ChampionshipRider[]) => {
+        this.constructorByRider.clear();
+        (riders || []).forEach(cr => {
+          if (cr?.rider_id?.id != null && cr?.constructor_id?.name) {
+            this.constructorByRider.set(Number(cr.rider_id.id), String(cr.constructor_id.name).trim());
+          }
+        });
+        this.fetchMotoGPData(champId, markDone);
+      },
+      error: (err) => {
+        console.error('Error fetching championship riders:', err);
+        this.fetchMotoGPData(champId, markDone);
+      }
+    });
+
+    this.dashboardService.getClassification(champId).subscribe({
+      next: (data: StandingsRow[]) => {
         this.classificationData = data;
         this.managerStatsCache.clear();
+        const myRow = data.find(r => r.user_id?.id === this.loggedUserId);
+        this.currentUserPosition = myRow?.position ?? null;
+        this.currentUserPoints = myRow?.score ?? 0;
         this.loadingStandings = false;
-        done?.();
+        markDone();
       },
-      error: () => {
+      error: (err) => {
+        console.error('Error fetching classification:', err);
         this.loadingStandings = false;
-        done?.();
+        this.errorStandings = true;
+        markDone();
+      }
+    });
+
+    this.loading = true;
+    this.hoverIdx = null;
+    this.dashboardService.getStandingsBreakdown(champId).subscribe({
+      next: (rows) => {
+        this.rows = rows ?? [];
+        this.rounds = this.buildRounds(this.rows);
+        this.computeRankHistory();
+        this.raceOptions = this.rounds.map(r => ({ id: r.id, label: r.label }));
+        this.participantOptions = this.buildParticipantOptions(this.rows);
+        this.selectedRaceId = this.rounds.length ? String(this.rounds[this.rounds.length - 1].id) : '';
+        this.invalidate();
+        this.applyDefaultSeriesFilter();
+        this.loading = false;
+        this.scrollToLatest();
+        markDone();
+      },
+      error: (error) => {
+        console.error('Error fetching standings breakdown:', error);
+        this.rows = [];
+        this.rounds = [];
+        this.raceOptions = [];
+        this.participantOptions = [];
+        this.selectedRaceId = '';
+        this.selectedParticipantId = '';
+        this.invalidate();
+        this.loading = false;
+        markDone();
       }
     });
   }
@@ -223,7 +291,7 @@ export class StandingsBreakdownComponent implements OnInit, AfterViewInit, OnDes
   ngOnInit(): void {
     this.loggedUserId = this.authService.getUserId() || '';
 
-    this.route.queryParams.subscribe(params => {
+    this.route.queryParams.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(params => {
       if (params['tab'] === 'motogp') {
         this.activeTab = 'motogp';
       } else if (params['tab'] === 'breakdown') {
@@ -233,7 +301,7 @@ export class StandingsBreakdownComponent implements OnInit, AfterViewInit, OnDes
       }
     });
 
-    this.championshipService.getChampIdObs().subscribe((champId: number) => {
+    this.championshipService.getChampIdObs().pipe(takeUntilDestroyed(this.destroyRef)).subscribe((champId: number) => {
       this.currentChampId = champId;
       if (!champId) {
         this.loading = false;
@@ -241,66 +309,7 @@ export class StandingsBreakdownComponent implements OnInit, AfterViewInit, OnDes
         return;
       }
 
-      this.loadingStandings = true;
-      this.loadingMotoGP = true;
-      this.errorMotoGP = false;
-      this.dashboardService.getAllRiders(champId).subscribe({
-        next: (riders: ChampionshipRider[]) => {
-          this.constructorByRider.clear();
-          (riders || []).forEach(cr => {
-            if (cr?.rider_id?.id != null && cr?.constructor_id?.name) {
-              this.constructorByRider.set(Number(cr.rider_id.id), String(cr.constructor_id.name).trim());
-            }
-          });
-          this.fetchMotoGPData(champId);
-        },
-        error: (err) => {
-          console.error('Error fetching championship riders:', err);
-          this.fetchMotoGPData(champId);
-        }
-      });
-      this.dashboardService.getClassification(champId).subscribe({
-        next: (data: StandingsRow[]) => {
-          this.classificationData = data;
-          const myRow = data.find(r => r.user_id?.id === this.loggedUserId);
-          this.currentUserPosition = myRow?.position ?? null;
-          this.currentUserPoints = myRow?.score ?? 0;
-          this.loadingStandings = false;
-        },
-        error: (err) => {
-          console.error('Error fetching classification:', err);
-          this.loadingStandings = false;
-          this.errorStandings = true;
-        }
-      });
-
-      this.loading = true;
-      this.hoverIdx = null;
-      this.dashboardService.getStandingsBreakdown(champId).subscribe({
-        next: (rows) => {
-          this.rows = rows ?? [];
-          this.rounds = this.buildRounds(this.rows);
-          this.computeRankHistory();
-          this.raceOptions = this.rounds.map(r => ({ id: r.id, label: r.label }));
-          this.participantOptions = this.buildParticipantOptions(this.rows);
-          this.selectedRaceId = this.rounds.length ? String(this.rounds[this.rounds.length - 1].id) : '';
-          this.invalidate();
-          this.applyDefaultSeriesFilter();
-          this.loading = false;
-          this.scrollToLatest();
-        },
-        error: (error) => {
-          console.error('Error fetching standings breakdown:', error);
-          this.rows = [];
-          this.rounds = [];
-          this.raceOptions = [];
-          this.participantOptions = [];
-          this.selectedRaceId = '';
-          this.selectedParticipantId = '';
-          this.invalidate();
-          this.loading = false;
-        }
-      });
+      this.loadChampionshipData(champId);
     });
   }
 
@@ -1004,16 +1013,18 @@ export class StandingsBreakdownComponent implements OnInit, AfterViewInit, OnDes
     }
   }
 
-  private fetchMotoGPData(champId: number): void {
+  private fetchMotoGPData(champId: number, onDone?: () => void): void {
     this.dashboardService.getRaceDetails(champId).subscribe({
       next: (details) => {
         this.computeMotoGPStandings(details?.motogpResults || []);
         this.loadingMotoGP = false;
+        onDone?.();
       },
       error: (err) => {
         console.error('Error fetching motogp results for standings:', err);
         this.errorMotoGP = true;
         this.loadingMotoGP = false;
+        onDone?.();
       }
     });
   }

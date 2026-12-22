@@ -13,7 +13,7 @@ export const authInterceptor: HttpInterceptorFn = (req, next) => {
   let authReq = req;
 
   // Attach Bearer token to API requests if available and not already set
-  const isApiUrl = req.url.startsWith(environment.apiUrl) || req.url.startsWith('/api') || !req.url.startsWith('http');
+  const isApiUrl = req.url.startsWith(environment.apiUrl) || req.url.startsWith('/api');
   if (token && isApiUrl && !req.headers.has('Authorization')) {
     authReq = req.clone({
       setHeaders: {
@@ -28,7 +28,9 @@ export const authInterceptor: HttpInterceptorFn = (req, next) => {
       if (error.status === 401 && !req.url.includes('/login')) {
         console.warn('Session expired or unauthorized (401). Redirecting to login.');
         authService.logout();
-        router.navigate(['/login'], { queryParams: { expired: 'true' } });
+        if (!router.url.startsWith('/login')) {
+          router.navigate(['/login'], { queryParams: { expired: 'true' } });
+        }
       }
       return throwError(() => error);
     })

@@ -1,4 +1,4 @@
-import { Injectable, OnDestroy, Inject } from '@angular/core';
+import { Injectable, OnDestroy, effect } from '@angular/core';
 import { BehaviorSubject, Observable, interval, Subscription } from 'rxjs';
 import { HttpService } from './http.service';
 import { AuthService } from './auth.service';
@@ -41,10 +41,23 @@ export class InAppNotificationService implements OnDestroy {
     private httpService: HttpService,
     private authService: AuthService
   ) {
-    this.startPolling();
+    effect(() => {
+      this.authService.tokenSignal();
+      if (this.authService.isAuthenticated()) {
+        this.startPolling();
+      } else {
+        this.stopPolling();
+        this.notificationsSubject.next([]);
+        this.unreadCountSubject.next(0);
+      }
+    });
   }
 
   startPolling(intervalMs = 30000): void {
+    this.stopPolling();
+    if (!this.authService.isAuthenticated()) {
+      return;
+    }
     this.pollNow();
     this.pollingSubscription = interval(intervalMs).subscribe(() => this.pollNow());
   }
@@ -55,12 +68,16 @@ export class InAppNotificationService implements OnDestroy {
   }
 
   pollNow(): void {
-    this.httpService.genericGet<InAppNotification[]>('notifications?unreadOnly=false&limit=50')
+    if (!this.authService.isAuthenticated()) {
+      return;
+    }
+    const silentHeaders = { 'X-Silent-Loading': 'true' };
+    this.httpService.genericGet<InAppNotification[]>('notifications?unreadOnly=false&limit=50', silentHeaders)
       .subscribe({
         next: (notifications) => this.notificationsSubject.next(notifications),
         error: () => {}
       });
-    this.httpService.genericGet<{ count: number }>('notifications/unread-count')
+    this.httpService.genericGet<{ count: number }>('notifications/unread-count', silentHeaders)
       .subscribe({
         next: (res) => this.unreadCountSubject.next(res.count),
         error: () => {}

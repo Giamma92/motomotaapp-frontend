@@ -1,4 +1,4 @@
-import { Component, OnInit, inject } from '@angular/core';
+import { Component, OnInit, HostListener, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
@@ -76,6 +76,18 @@ import { LocalizedDatePipe } from '../../pipes/localized-date.pipe';
           <p class="text-xs font-bold text-zinc-400 mt-3">Caricamento profilo...</p>
         </div>
 
+        <!-- Error State -->
+        <div *ngIf="!loading && !userInfo"
+             class="py-14 px-5 text-center rounded-3xl border"
+             [ngClass]="theme.mode() === 'light' ? 'bg-white border-zinc-200 text-zinc-700' : 'bg-[#141724] border-white/10 text-zinc-300'">
+          <i class="fa-solid fa-triangle-exclamation text-3xl text-red-500"></i>
+          <p class="text-sm font-bold mt-3 m-0">Impossibile caricare il profilo.</p>
+          <button type="button" (click)="loadProfile()"
+                  class="mt-4 px-4 py-2 rounded-xl bg-red-600 hover:bg-red-700 text-white text-xs font-black cursor-pointer">
+            Riprova
+          </button>
+        </div>
+
         <div *ngIf="!loading && userInfo" class="flex flex-col gap-6">
 
           <!-- ════ CARD 1: HERO AVATAR & IDENTITÀ ════ -->
@@ -92,12 +104,12 @@ import { LocalizedDatePipe } from '../../pipes/localized-date.pipe';
                        ? 'bg-zinc-100 border-red-500 ring-red-500/15'
                        : 'bg-zinc-900 border-red-600 ring-red-600/30'">
                   <img
-                    *ngIf="avatarDraft || userInfo.profile_image"
-                    [src]="avatarDraft || userInfo.profile_image"
+                    *ngIf="effectiveAvatar"
+                    [src]="effectiveAvatar"
                     alt="Foto Profilo"
                     (error)="$any($event.target).onerror = null; $any($event.target).src = '/assets/images/manager-placeholder.svg'"
                     class="w-full h-full object-cover">
-                  <span *ngIf="!avatarDraft && !userInfo.profile_image"
+                  <span *ngIf="!effectiveAvatar"
                         class="text-3xl sm:text-4xl font-black text-red-500">
                     {{ (aliasDraft || userInfo.first_name || userInfo.id || 'M').charAt(0).toUpperCase() }}
                   </span>
@@ -108,6 +120,7 @@ import { LocalizedDatePipe } from '../../pipes/localized-date.pipe';
                   type="button"
                   (click)="fileInput.click()"
                   class="absolute -bottom-1 -right-1 w-9 h-9 rounded-full bg-red-600 hover:bg-red-700 text-white flex items-center justify-center text-xs shadow-lg transition active:scale-95 cursor-pointer ring-2 ring-white dark:ring-zinc-900"
+                  aria-label="Carica foto personalizzata"
                   title="Carica foto personalizzata">
                   <i class="fa-solid fa-camera"></i>
                 </button>
@@ -169,14 +182,14 @@ import { LocalizedDatePipe } from '../../pipes/localized-date.pipe';
                     *ngFor="let p of avatarPresets"
                     (click)="selectPresetAvatar(p.url)"
                     class="w-7 h-7 rounded-full border flex items-center justify-center text-xs transition active:scale-95 cursor-pointer shadow-sm overflow-hidden"
-                    [ngClass]="(avatarDraft === p.url || (!avatarDraft && userInfo.profile_image === p.url))
+                    [ngClass]="effectiveAvatar === p.url
                       ? 'border-red-500 ring-2 ring-red-500/40 scale-105'
                       : 'border-zinc-300 dark:border-white/10 hover:border-red-500/50'"
                     [title]="p.label">
                     <img [src]="p.url" [alt]="p.label" class="w-full h-full object-cover">
                   </button>
                   <button
-                    *ngIf="avatarDraft || userInfo.profile_image"
+                    *ngIf="effectiveAvatar"
                     type="button"
                     (click)="removeAvatar()"
                     class="text-[11px] font-bold text-red-400 hover:text-red-300 ml-1 cursor-pointer"
@@ -357,7 +370,7 @@ import { LocalizedDatePipe } from '../../pipes/localized-date.pipe';
            MODALE CROPPER INTERATTIVO (ZOOM & SPOSTA)
       ══════════════════════════════════════════════ -->
       <div *ngIf="showCropper"
-           class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-md animate-fade-in"
+           class="fixed inset-0 z-[1150] flex items-center justify-center p-4 bg-black/80 backdrop-blur-md animate-fade-in"
            role="dialog"
            aria-modal="true">
         <div class="w-full max-w-sm rounded-3xl p-5 border shadow-2xl relative"
@@ -369,7 +382,7 @@ import { LocalizedDatePipe } from '../../pipes/localized-date.pipe';
           </div>
 
           <!-- Finestra di Ritaglio Circolare -->
-          <div class="relative w-60 h-60 mx-auto rounded-full overflow-hidden border-4 border-red-500 shadow-inner bg-zinc-950 flex items-center justify-center cursor-grab active:cursor-grabbing select-none"
+          <div class="relative w-60 h-60 mx-auto rounded-full overflow-hidden border-4 border-red-500 shadow-inner bg-zinc-950 flex items-center justify-center cursor-grab active:cursor-grabbing select-none touch-none"
                (mousedown)="startPan($event)"
                (mousemove)="onPan($event)"
                (mouseup)="endPan()"
@@ -393,6 +406,7 @@ import { LocalizedDatePipe } from '../../pipes/localized-date.pipe';
               <button
                 type="button"
                 (click)="stepZoom(-0.15)"
+                aria-label="Riduci zoom"
                 class="w-8 h-8 rounded-full border flex items-center justify-center text-xs font-bold transition active:scale-95 cursor-pointer"
                 [ngClass]="theme.mode() === 'light' ? 'border-zinc-300 text-zinc-700' : 'border-white/10 text-zinc-300'">
                 <i class="fa-solid fa-magnifying-glass-minus"></i>
@@ -404,11 +418,13 @@ import { LocalizedDatePipe } from '../../pipes/localized-date.pipe';
                 max="3"
                 step="0.05"
                 [(ngModel)]="cropperZoom"
+                aria-label="Livello di zoom foto profilo"
                 class="flex-1 accent-red-600 cursor-pointer">
 
               <button
                 type="button"
                 (click)="stepZoom(0.15)"
+                aria-label="Aumenta zoom"
                 class="w-8 h-8 rounded-full border flex items-center justify-center text-xs font-bold transition active:scale-95 cursor-pointer"
                 [ngClass]="theme.mode() === 'light' ? 'border-zinc-300 text-zinc-700' : 'border-white/10 text-zinc-300'">
                 <i class="fa-solid fa-magnifying-glass-plus"></i>
@@ -587,6 +603,7 @@ export class UserInfoComponent implements OnInit {
 
   onTouchPan(event: TouchEvent): void {
     if (!this.isDragging || event.touches.length !== 1) return;
+    event.preventDefault();
     this.cropperPanX = this.initialPanX + (event.touches[0].clientX - this.dragStartX);
     this.cropperPanY = this.initialPanY + (event.touches[0].clientY - this.dragStartY);
   }
@@ -603,6 +620,13 @@ export class UserInfoComponent implements OnInit {
     this.cropperZoom = 1;
     this.cropperPanX = 0;
     this.cropperPanY = 0;
+  }
+
+  @HostListener('document:keydown.escape')
+  onEscapeKey(): void {
+    if (this.showCropper) {
+      this.cancelCrop();
+    }
   }
 
   cancelCrop(): void {
@@ -644,6 +668,10 @@ export class UserInfoComponent implements OnInit {
     this.avatarDraft = canvas.toDataURL('image/jpeg', 0.88);
     this.showCropper = false;
     this.notificationService.showSuccessMessage('Ritaglio completato! Premi "Salva Modifiche" per confermare.');
+  }
+
+  get effectiveAvatar(): string {
+    return this.avatarDraft !== null ? this.avatarDraft : (this.userInfo?.profile_image || '');
   }
 
   selectPresetAvatar(url: string): void {

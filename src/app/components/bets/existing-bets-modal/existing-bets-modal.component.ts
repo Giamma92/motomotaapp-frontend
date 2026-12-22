@@ -36,7 +36,14 @@ import { TranslatePipe } from '../../../pipes/translate.pipe';
         <ng-container matColumnDef="actions">
         <th mat-header-cell *matHeaderCellDef>{{ 'existingBets.actions' | t }}</th>
         <td mat-cell *matCellDef="let bet">
-          <button mat-button color="warn" (click)="deleteBet(bet)">{{ 'existingBets.delete' | t }}</button>
+          <button
+            mat-button
+            type="button"
+            color="warn"
+            [disabled]="deletingRiderId === normalizeRiderId(bet.rider_id)"
+            (click)="deleteBet(bet)">
+            {{ deletingRiderId === normalizeRiderId(bet.rider_id) ? '...' : ('existingBets.delete' | t) }}
+          </button>
         </td>
       </ng-container>
 
@@ -76,6 +83,7 @@ import { TranslatePipe } from '../../../pipes/translate.pipe';
 })
 export class ExistingBetsModalComponent {
   displayedColumns: string[] = ['rider', 'position', 'points', 'actions'];
+  deletingRiderId: number | null = null;
 
   constructor(
     public dialogRef: MatDialogRef<ExistingBetsModalComponent>,
@@ -92,15 +100,21 @@ export class ExistingBetsModalComponent {
 
   deleteBet(bet: BetResult) {
     const riderId = this.normalizeRiderId(bet.rider_id);
+    if (this.deletingRiderId !== null) return;
+    this.deletingRiderId = riderId;
     const url = `championship/${this.data.champId}/${this.data.betEndpoint}/${this.data.raceId}/${riderId}`;
     this.http.genericDelete(url).subscribe({
       next: () => {
+        this.deletingRiderId = null;
         // remove the deleted bet locally so the row disappears
         this.data.bets = this.data.bets.filter(b => this.normalizeRiderId(b.rider_id) !== riderId);
         this.notificationService.showSuccess('bets.deleteSuccess');
-        this.dialogRef.close();
+        if (this.data.bets.length === 0) {
+          this.dialogRef.close();
+        }
       },
       error: (err: any) => {
+        this.deletingRiderId = null;
         console.error('Delete failed', err);
         this.notificationService.showError('bets.deleteFail');
       },
@@ -113,7 +127,7 @@ export class ExistingBetsModalComponent {
     return rider ? `${rider.first_name} ${rider.last_name}` : 'Pilota sconosciuto';
   }
 
-  private normalizeRiderId(value: any): number {
+  normalizeRiderId(value: any): number {
     if (value && typeof value === 'object') return Number(value.id) || 0;
     return Number(value);
   }

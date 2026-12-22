@@ -11,8 +11,8 @@ import { HapticService } from '../../services/haptic.service';
   template: `
     @if (isVisible() && remainingSeconds() > 0) {
       <aside
-        class="fixed inset-x-3 max-w-md mx-auto z-[80] p-3 rounded-2xl shadow-2xl border backdrop-blur-xl animate-fade-in flex items-center justify-between gap-3 text-xs"
-        [style.top]="'calc(env(safe-area-inset-top, 0px) + 12px)'"
+        class="fixed inset-x-3 max-w-md mx-auto z-[1050] p-3 rounded-2xl shadow-2xl border backdrop-blur-xl animate-fade-in flex items-center justify-between gap-3 text-xs"
+        [style.top]="'calc(env(safe-area-inset-top, 0px) + 56px)'"
         [ngClass]="theme.mode() === 'light'
           ? 'bg-amber-50/95 border-amber-200 text-amber-950'
           : 'bg-[#1e1710]/95 border-amber-500/30 text-amber-100'"
@@ -68,7 +68,7 @@ export class SessionTimerComponent implements OnInit, OnDestroy {
     this.checkTimer();
     this.ngZone.runOutsideAngular(() => {
       this.intervalId = setInterval(() => {
-        this.ngZone.run(() => this.checkTimer());
+        this.checkTimer();
       }, 1000);
     });
   }
@@ -80,16 +80,20 @@ export class SessionTimerComponent implements OnInit, OnDestroy {
   private checkTimer(): void {
     const token = this.authService.getToken();
     if (!token) {
-      this.isVisible.set(false);
+      if (this.isVisible()) {
+        this.ngZone.run(() => this.isVisible.set(false));
+      }
       return;
     }
     const sec = this.authService.getRemainingSessionSeconds();
-    this.remainingSeconds.set(sec);
-    this.formattedRemaining.set(this.authService.formatRemainingTime(sec));
-
-    // Show banner when 10 minutes (600s) or less remain, unless dismissed recently
     const shouldShow = sec > 0 && sec <= 600 && Date.now() > this.dismissedUntil;
-    this.isVisible.set(shouldShow);
+    if (shouldShow !== this.isVisible() || (shouldShow && sec !== this.remainingSeconds())) {
+      this.ngZone.run(() => {
+        this.remainingSeconds.set(sec);
+        this.formattedRemaining.set(this.authService.formatRemainingTime(sec));
+        this.isVisible.set(shouldShow);
+      });
+    }
   }
 
   renew(): void {

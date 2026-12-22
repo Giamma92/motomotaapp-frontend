@@ -442,10 +442,10 @@
           <div class="bet-actions-panel">
             <button
               mat-raised-button
+              type="submit"
               color="primary"
               class="save-button"
               [disabled]="betForm.invalid || loading"
-              (click)="onSubmit()"
             >
               <mat-icon>{{ loading ? 'hourglass_top' : 'save' }}</mat-icon>
               {{ loading ? ('bets.submitting' | t) : (('bets.save.' + betType) | t) }}

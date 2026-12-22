@@ -1,4 +1,5 @@
 import { Component } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { animate, style, transition, trigger } from '@angular/animations';
 import { UpdateService } from '../../services/update.service';
 import { TranslatePipe } from '../../pipes/translate.pipe';
@@ -13,7 +14,7 @@ import { TranslatePipe } from '../../pipes/translate.pipe';
         <div class="popup-content">
           <span class="icon">⚡</span>
           <p class="message">{{ 'updateAvailable.message' | t }}</p>
-          <button (click)="reload()" class="reload-button">
+          <button type="button" (click)="reload()" class="reload-button">
             {{ 'updateAvailable.updateNow' | t }}
           </button>
         </div>
@@ -24,7 +25,7 @@ import { TranslatePipe } from '../../pipes/translate.pipe';
   styles: [`
     .update-popup {
       position: fixed;
-      bottom: 20px;
+      bottom: calc(var(--app-bottom-nav-height, 68px) + env(safe-area-inset-bottom, 0px) + 16px);
       right: 20px;
       background: rgba(0, 0, 0, 0.85);
       color: white;
@@ -97,9 +98,11 @@ export class UpdateNotificationComponent {
   updateAvailable = false;
 
   constructor(private updateService: UpdateService) {
-    this.updateService.updateAvailable$.subscribe(isAvailable => {
-      this.updateAvailable = isAvailable;
-    });
+    this.updateService.updateAvailable$
+      .pipe(takeUntilDestroyed())
+      .subscribe(isAvailable => {
+        this.updateAvailable = isAvailable;
+      });
   }
 
   reload() {

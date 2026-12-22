@@ -471,6 +471,9 @@ export class RaceOperationsAdminComponent implements OnInit, OnChanges {
           const upcoming = this.calendarRaces.find(r => !r.cancelled && r.event_date >= today);
           this.selectedCalendarId = upcoming ? upcoming.id! : this.calendarRaces[0].id!;
           this.loadSubmissionStatus();
+        } else {
+          this.selectedCalendarId = null;
+          this.submissionData = null;
         }
       },
       error: (err) => {

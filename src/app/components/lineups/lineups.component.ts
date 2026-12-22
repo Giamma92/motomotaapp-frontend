@@ -1,5 +1,6 @@
 // src/app/lineups/lineups.component.ts
-import { Component, OnInit, OnDestroy, ViewEncapsulation } from '@angular/core';
+import { Component, OnInit, OnDestroy, ViewEncapsulation, DestroyRef, inject } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { CommonModule } from '@angular/common';
 import { FormBuilder, FormGroup, FormsModule, ReactiveFormsModule, Validators } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
@@ -435,11 +436,13 @@ export class LineupsComponent implements OnInit, OnDestroy {
     });
   }
 
+  private destroyRef = inject(DestroyRef);
+
   ngOnInit(): void {
     this.raceId = this.route.snapshot.paramMap.get('id');
     this.riders = [];
 
-    this.championshipService.getChampIdObs().subscribe((champId: number) => {
+    this.championshipService.getChampIdObs().pipe(takeUntilDestroyed(this.destroyRef)).subscribe((champId: number) => {
       if (champId > 0) {
         this.champId = champId;
         this.loadChampionshipConfig(champId);

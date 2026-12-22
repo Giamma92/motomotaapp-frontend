@@ -1,7 +1,7 @@
 /* ─── Route Entrance Animation (Native App feel, 60 FPS) ─── */
 router-outlet + * {
   display: block;
-  animation: mm-page-enter 0.22s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  animation: mm-page-enter 0.22s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 @keyframes mm-page-enter {
@@ -30,7 +30,10 @@ router-outlet + * {
 }
 
 /* Sub-pages containing a top back-arrow header need room under the 48px header */
-.page-container:has(.header) {
+.page-container:has(.header),
+.settings-container:has(.header),
+.reset-container:has(.header),
+.translation-container:has(.header) {
   padding-top: calc(48px + env(safe-area-inset-top, 0px) + 14px) !important;
 }
 
@@ -127,8 +130,7 @@ router-outlet + * {
 .mat-mdc-card,
 .mdc-card,
 .app-panel,
-.table-card,
-.liquid-glass-card {
+.table-card {
   position: relative;
   background:
     radial-gradient(120% 80% at 50% 0%, rgba(255, 255, 255, 0.08) 0%, rgba(255, 255, 255, 0.01) 60%, transparent 100%),
@@ -148,8 +150,7 @@ router-outlet + * {
 [data-theme='light'] .mat-mdc-card,
 [data-theme='light'] .mdc-card,
 [data-theme='light'] .app-panel,
-[data-theme='light'] .table-card,
-[data-theme='light'] .liquid-glass-card {
+[data-theme='light'] .table-card {
   background:
     radial-gradient(120% 80% at 50% 0%, rgba(255, 255, 255, 0.85) 0%, rgba(255, 255, 255, 0.25) 60%, transparent 100%),
     linear-gradient(165deg, rgba(255, 255, 255, 0.92) 0%, rgba(244, 246, 250, 0.96) 100%) !important;

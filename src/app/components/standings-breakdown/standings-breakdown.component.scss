@@ -166,7 +166,7 @@
 }
 
 :host-context([data-theme='light']) .tab-switcher-wrap,
-[data-theme='light'] .tab-switcher-wrap {
+:host-context([data-theme='light']) .tab-switcher-wrap {
   background:
     radial-gradient(120% 90% at 50% -10%, rgba(255, 255, 255, 0.98) 0%, rgba(246, 248, 252, 0.85) 100%),
     rgba(255, 255, 255, 0.9) !important;
@@ -215,9 +215,9 @@
   transition: transform 0.22s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.22s ease, border-color 0.22s ease;
 }
 
-[data-theme='light'] .filters-card,
-[data-theme='light'] .chart-card,
-[data-theme='light'] .breakdown-card {
+:host-context([data-theme='light']) .filters-card,
+:host-context([data-theme='light']) .chart-card,
+:host-context([data-theme='light']) .breakdown-card {
   background:
     radial-gradient(120% 80% at 50% 0%, rgba(255, 255, 255, 0.8) 0%, rgba(255, 255, 255, 0.2) 60%, transparent 100%),
     linear-gradient(165deg, rgba(255, 255, 255, 0.92) 0%, rgba(244, 246, 250, 0.95) 100%);
@@ -355,7 +355,7 @@
   }
 }
 
-[data-theme='light'] .view-toggle {
+:host-context([data-theme='light']) .view-toggle {
   background:
     radial-gradient(120% 90% at 50% 0%, rgba(255, 255, 255, 0.98) 0%, transparent 60%),
     rgba(245, 247, 250, 0.9);
@@ -428,7 +428,7 @@
   }
 }
 
-[data-theme='light'] .metric-tabs button {
+:host-context([data-theme='light']) .metric-tabs button {
   border-color: rgba(0, 0, 0, 0.08);
   background:
     radial-gradient(120% 80% at 50% 0%, rgba(255, 255, 255, 0.95) 0%, transparent 60%),
@@ -500,7 +500,7 @@
   }
 }
 
-[data-theme='light'] .legend-chip {
+:host-context([data-theme='light']) .legend-chip {
   border-color: rgba(0, 0, 0, 0.08);
   background:
     radial-gradient(120% 80% at 50% 0%, rgba(255, 255, 255, 0.95) 0%, transparent 60%),
@@ -566,7 +566,7 @@
   }
 }
 
-[data-theme='light'] .series-mode-toggle {
+:host-context([data-theme='light']) .series-mode-toggle {
   background:
     radial-gradient(120% 90% at 50% 0%, rgba(255, 255, 255, 0.98) 0%, transparent 60%),
     rgba(245, 247, 250, 0.9);
@@ -1797,7 +1797,7 @@
 }
 
 :host-context([data-theme='light']) .standings-table,
-[data-theme='light'] .standings-table {
+:host-context([data-theme='light']) .standings-table {
   tbody tr:hover {
     background: rgba(0, 0, 0, 0.025);
   }

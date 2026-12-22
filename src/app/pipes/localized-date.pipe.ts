@@ -10,15 +10,35 @@ type LocalizedDatePreset = 'date' | 'short' | 'datetime' | 'time';
   pure: false
 })
 export class LocalizedDatePipe implements PipeTransform {
+  private static formatterCache = new Map<string, Intl.DateTimeFormat>();
+  private lastKey = '';
+  private lastResult = '';
+
   constructor(private i18n: I18nService) {}
 
   transform(value: string | Date | null | undefined, preset: LocalizedDatePreset = 'short'): string {
     if (!value) return '';
 
+    const locale = this.i18n.locale;
+    const rawKey = value instanceof Date ? String(value.getTime()) : value;
+    const cacheKey = `${rawKey}|${preset}|${locale}`;
+    if (cacheKey === this.lastKey) {
+      return this.lastResult;
+    }
+
     const date = this.parseInput(value);
     if (!date || Number.isNaN(date.getTime())) return '';
 
-    return new Intl.DateTimeFormat(this.i18n.locale, this.getOptions(preset)).format(date);
+    const fmtKey = `${locale}|${preset}`;
+    let formatter = LocalizedDatePipe.formatterCache.get(fmtKey);
+    if (!formatter) {
+      formatter = new Intl.DateTimeFormat(locale, this.getOptions(preset));
+      LocalizedDatePipe.formatterCache.set(fmtKey, formatter);
+    }
+
+    this.lastKey = cacheKey;
+    this.lastResult = formatter.format(date);
+    return this.lastResult;
   }
 
   private parseInput(value: string | Date): Date | null {

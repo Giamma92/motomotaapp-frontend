@@ -39,16 +39,53 @@
     0 18px 40px -8px rgba(0, 0, 0, 0.65);
 }
 
-[data-theme='light'] .bet-hero {
+:host-context([data-theme='light']) .bet-hero {
   color: #0f172a;
   background:
     radial-gradient(circle at top right, rgba(200, 16, 46, 0.12), transparent 45%),
     radial-gradient(120% 80% at 50% 0%, rgba(255, 255, 255, 0.85) 0%, rgba(255, 255, 255, 0.25) 60%, transparent 100%),
-    linear-gradient(165deg, rgba(255, 255, 255, 0.92) 0%, rgba(244, 246, 250, 0.96) 100%);
+    linear-gradient(165deg, rgba(255, 255, 255, 0.96) 0%, rgba(244, 246, 250, 0.98) 100%);
   border: 1px solid rgba(0, 0, 0, 0.08);
   box-shadow:
     inset 0 1px 1px 0 rgba(255, 255, 255, 1),
     0 12px 32px rgba(0, 0, 0, 0.08);
+
+  .bet-kicker {
+    color: #475569;
+  }
+
+  .bet-hero-title {
+    color: #0f172a;
+  }
+
+  .bet-hero-subtitle {
+    color: #475569;
+  }
+
+  .hero-pill-primary {
+    background: rgba(200, 16, 46, 0.1);
+    border-color: rgba(200, 16, 46, 0.28);
+    color: #9f1239;
+    box-shadow: none;
+  }
+
+  .hero-pill-countdown {
+    background: rgba(245, 158, 11, 0.12);
+    border-color: rgba(245, 158, 11, 0.35);
+    color: #b45309;
+    box-shadow: none;
+
+    i {
+      color: #d97706;
+    }
+  }
+
+  .hero-pill-expired {
+    background: rgba(200, 16, 46, 0.1);
+    border-color: rgba(200, 16, 46, 0.3);
+    color: #be123c;
+    box-shadow: none;
+  }
 }
 
 .bet-hero::after {
@@ -146,7 +183,7 @@
   transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
-[data-theme='light'] .hero-pill {
+:host-context([data-theme='light']) .hero-pill {
   background:
     radial-gradient(120% 90% at 50% 0%, rgba(255, 255, 255, 0.98) 0%, transparent 100%),
     rgba(245, 247, 250, 0.9);
@@ -266,19 +303,19 @@
   color: #ffab00;
 }
 
-[data-theme='light'] .meta-tag.ok-tag {
+:host-context([data-theme='light']) .meta-tag.ok-tag {
   color: #1f8f43;
 }
 
-[data-theme='light'] .meta-tag.ko-tag {
+:host-context([data-theme='light']) .meta-tag.ko-tag {
   color: #c8102e;
 }
 
-[data-theme='light'] .meta-tag.pending-tag {
+:host-context([data-theme='light']) .meta-tag.pending-tag {
   color: #b26a00;
 }
 
-[data-theme='light'] .card-header {
+:host-context([data-theme='light']) .card-header {
   background: #ffffff;
   color: #111214;
   border-bottom: 1px solid rgba(0, 0, 0, 0.06);
@@ -350,7 +387,7 @@
   transition: width 0.4s ease;
 }
 
-[data-theme='light'] .stat-track {
+:host-context([data-theme='light']) .stat-track {
   background: rgba(0, 0, 0, 0.08);
 }
 
@@ -580,7 +617,7 @@
   font-size: 0.76rem;
 }
 
-[data-theme='light'] .field-error {
+:host-context([data-theme='light']) .field-error {
   color: #ba1a1a;
 }
 
@@ -898,7 +935,7 @@
   font-size: 0.72rem;
 }
 
-[data-theme='light'] .rider-reason {
+:host-context([data-theme='light']) .rider-reason {
   color: #c8102e;
 }
 
@@ -949,7 +986,7 @@
   }
 }
 
-[data-theme='light'] .pos-chip {
+:host-context([data-theme='light']) .pos-chip {
   &.pos-p1 {
     border-color: rgba(180, 130, 0, 0.45);
     background: rgba(255, 215, 0, 0.12);
@@ -1004,12 +1041,12 @@
   color: var(--medal-gold);
 }
 
-[data-theme='light'] .win-rule {
+:host-context([data-theme='light']) .win-rule {
   background: rgba(192, 138, 0, 0.1);
   border-color: rgba(192, 138, 0, 0.35);
 }
 
-[data-theme='light'] .win-rule i {
+:host-context([data-theme='light']) .win-rule i {
   color: var(--medal-gold);
 }
 
@@ -1115,7 +1152,7 @@
   color: var(--primary-color);
 }
 
-[data-theme='light'] .preset-chip.selected {
+:host-context([data-theme='light']) .preset-chip.selected {
   color: #a80d26;
 }
 
@@ -1129,7 +1166,7 @@
   }
 }
 
-[data-theme='light'] .preset-half {
+:host-context([data-theme='light']) .preset-half {
   border-color: rgba(29, 78, 216, 0.4);
   color: #1d4ed8;
 }
@@ -1158,7 +1195,7 @@
   height: 18px;
 }
 
-[data-theme='light'] .form-level-error {
+:host-context([data-theme='light']) .form-level-error {
   color: #ba1a1a;
 }
 
@@ -1295,7 +1332,7 @@
     border: 1px solid rgba(255, 255, 255, 0.14);
     box-shadow: 0 10px 28px rgba(0, 0, 0, 0.45);
 
-    [data-theme='light'] & {
+    :host-context([data-theme='light']) & {
       background: rgba(255, 255, 255, 0.95);
       border-color: rgba(0, 0, 0, 0.12);
       box-shadow: 0 10px 24px rgba(0, 0, 0, 0.14);
@@ -1325,7 +1362,7 @@
       font-weight: 700;
       white-space: nowrap;
 
-      [data-theme='light'] & {
+      :host-context([data-theme='light']) & {
         background: rgba(0, 0, 0, 0.05);
         border-color: rgba(0, 0, 0, 0.08);
         color: #666;
@@ -1336,7 +1373,7 @@
         background: rgba(200, 16, 46, 0.18);
         border-color: rgba(200, 16, 46, 0.4);
 
-        [data-theme='light'] & {
+        :host-context([data-theme='light']) & {
           color: var(--primary-color);
           background: rgba(200, 16, 46, 0.08);
           border-color: rgba(200, 16, 46, 0.3);
@@ -1399,9 +1436,16 @@
   }
 
   .card-header {
+    flex-wrap: wrap;
+    justify-content: space-between;
     padding: 0.65rem 0.75rem;
     font-size: 0.84rem;
-    padding-right: 130px;
+  }
+
+  .card-header-meta {
+    position: static;
+    transform: none;
+    margin-left: auto;
   }
 
   .settings-card mat-card-content {

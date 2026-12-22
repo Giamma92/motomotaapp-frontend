@@ -26,14 +26,21 @@ export class RaceAccessGuard implements CanActivate {
 
   async canActivate(route: ActivatedRouteSnapshot): Promise<boolean | UrlTree> {
     try {
+      if (this.authService.isCurrentUserAdmin()) {
+        return true;
+      }
+
       const raceId = route.params['id'];
+      let champId = this.championshipService.subjChampId.value;
+      if (!champId || champId <= 0) {
+        const champ = await firstValueFrom(this.championshipService.getDefaultChampionship());
+        champId = champ?.id || 0;
+      }
 
-      const champ = await firstValueFrom(this.championshipService.getDefaultChampionship());
+      if (!champId) return this.router.parseUrl('/');
 
-      if (!champ) return this.router.parseUrl('/');
-
-      const config = await firstValueFrom(this.championshipService.getChampionshipConfig(champ.id));
-      const race = await firstValueFrom(this.raceDetailService.getCalendarRace(champ.id, raceId));
+      const config = await firstValueFrom(this.championshipService.getChampionshipConfig(champId));
+      const race = await firstValueFrom(this.raceDetailService.getCalendarRace(champId, raceId));
 
       if (!race) return this.router.parseUrl('/');
 
@@ -50,10 +57,6 @@ export class RaceAccessGuard implements CanActivate {
       } else if (route.routeConfig?.path?.includes('lineups')) {
         sessionName = 'lo schieramento';
         result = this.raceScheduleService.canShowLineups(race, timeZone);
-      }
-
-      if (route.queryParamMap.get('preview') === 'true' || this.authService.isCurrentUserAdmin()) {
-        return true;
       }
 
       if (!result) {

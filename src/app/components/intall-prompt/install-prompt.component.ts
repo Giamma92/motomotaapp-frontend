@@ -1,4 +1,5 @@
-import { Component, OnInit } from '@angular/core';
+import { Component, OnInit, DestroyRef, inject } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { trigger, transition, style, animate } from '@angular/animations';
 
 @Component({
@@ -104,6 +105,14 @@ export class InstallPromptComponent implements OnInit {
   deferredPrompt: any = null;
   isDismissed = false;
 
+  private destroyRef = inject(DestroyRef);
+  private beforeInstallHandler = (e: Event) => {
+    e.preventDefault();
+    if (!this.isDismissed) {
+      this.deferredPrompt = e;
+    }
+  };
+
   ngOnInit() {
     try {
       const dismissedTime = localStorage.getItem('mm-pwa-dismissed');
@@ -117,11 +126,9 @@ export class InstallPromptComponent implements OnInit {
       /* ignore */
     }
 
-    window.addEventListener('beforeinstallprompt', (e) => {
-      e.preventDefault();
-      if (!this.isDismissed) {
-        this.deferredPrompt = e;
-      }
+    window.addEventListener('beforeinstallprompt', this.beforeInstallHandler);
+    this.destroyRef.onDestroy(() => {
+      window.removeEventListener('beforeinstallprompt', this.beforeInstallHandler);
     });
   }
 

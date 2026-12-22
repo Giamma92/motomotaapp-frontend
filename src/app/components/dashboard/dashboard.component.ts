@@ -1,7 +1,8 @@
 // src/app/dashboard/dashboard.component.ts
-import { Component, HostListener, OnInit, OnDestroy, ViewEncapsulation, ChangeDetectionStrategy, ChangeDetectorRef } from '@angular/core';
+import { Component, HostListener, OnInit, OnDestroy, ViewEncapsulation, ChangeDetectionStrategy, ChangeDetectorRef, DestroyRef, inject } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { CommonModule } from '@angular/common';
-import { Router } from '@angular/router';
+import { Router, NavigationExtras } from '@angular/router';
 import { MatCardModule } from '@angular/material/card';
 import { MatButtonModule } from '@angular/material/button';
 import { MatMenuModule } from '@angular/material/menu';
@@ -93,6 +94,8 @@ export class DashboardComponent implements OnInit, OnDestroy {
   now = Date.now();
   private tickTimer?: ReturnType<typeof setInterval>;
 
+  private destroyRef = inject(DestroyRef);
+
   constructor(
     private router: Router,
     private dashboardService: DashboardService,
@@ -119,7 +122,7 @@ export class DashboardComponent implements OnInit, OnDestroy {
       error: () => {}
     });
 
-    this.championshipService.getChampIdObs().subscribe((champId: number) => {
+    this.championshipService.getChampIdObs().pipe(takeUntilDestroyed(this.destroyRef)).subscribe((champId: number) => {
       champId > 0 && this.loadDashboardData(champId);
       this.cdr.markForCheck();
     });
@@ -148,6 +151,16 @@ export class DashboardComponent implements OnInit, OnDestroy {
     this.errorTeam = false;
     this.errorNext = false;
     this.errorConfig = false;
+    // Reset stale per-championship state before loading the new season
+    this.racesDetails = undefined;
+    this.ridersLineupsCount.clear();
+    this.ridersQualifyingCount.clear();
+    this.ridersRaceCount.clear();
+    this.lastCompletedRaceLineup = undefined;
+    this.lastCompletedRaceSprintBet = undefined;
+    this.lastCompletedRaceBet = undefined;
+    this.lastCompletedRaceMotoGPPodium = [];
+    this.lastCompletedRaceRank = undefined;
 
     this.dashboardService.getClassification(champId).subscribe({
       next: (data: StandingsRow[]) => {
@@ -160,6 +173,7 @@ export class DashboardComponent implements OnInit, OnDestroy {
         console.error('Error fetching classification data:', error);
         this.loadingStandings = false;
         this.errorStandings = true;
+        this.checkAllLoaded();
         this.cdr.markForCheck();
       }
     });
@@ -179,6 +193,7 @@ export class DashboardComponent implements OnInit, OnDestroy {
           console.error('Error fetching next race:', error);
           this.errorNext = true;
         }
+        this.checkAllLoaded();
         this.cdr.markForCheck();
       }
     });
@@ -193,6 +208,7 @@ export class DashboardComponent implements OnInit, OnDestroy {
       next: (team: FantasyTeam) => {
         this.fantasyTeam = team;
         this.loadingTeam = false;
+        this.computeRidersQualifyingAndRaceCounts();
         this.checkAllLoaded();
         this.cdr.markForCheck();
       },
@@ -204,6 +220,7 @@ export class DashboardComponent implements OnInit, OnDestroy {
           console.error('Error fetching fantasy team:', error);
           this.errorTeam = true;
         }
+        this.checkAllLoaded();
         this.cdr.markForCheck();
       }
     });
@@ -508,9 +525,13 @@ export class DashboardComponent implements OnInit, OnDestroy {
     }).format(date);
   }
 
-  goTo(path: string, extras: any = {}): void {
+  goTo(path: string, extras?: number | string | NavigationExtras): void {
     if (path === 'motogp-results') {
       this.router.navigate(['/motogp-results', this.championshipId, extras]);
+    } else if (extras === undefined || extras === null) {
+      this.router.navigate([`/${path}`]);
+    } else if (typeof extras === 'object') {
+      this.router.navigate([`/${path}`], extras);
     } else {
       this.router.navigate([`/${path}`, extras]);
     }

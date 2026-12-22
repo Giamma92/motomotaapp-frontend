@@ -10,7 +10,7 @@
     "watch": "ng build --watch --configuration development",
     "test": "ng test",
     "deploy": "ng build --configuration production --aot && firebase deploy --only hosting:motomota",
-    "start-pwa": "ng build --configuration production --aot && http-server -p 8080 -c-1 public",
+    "start-pwa": "ng build --configuration production --aot && http-server -p 8080 -c-1 dist/motomotaapp-frontend/browser",
     "firebase-test": "ng build --configuration production --aot && firebase serve -p 8081"
   },
   "private": true,

@@ -1,4 +1,5 @@
-import { Component, inject } from '@angular/core';
+import { Component, inject, DestroyRef } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { CommonModule } from '@angular/common';
 import { Router, RouterLink, RouterLinkActive, NavigationEnd } from '@angular/router';
 import { filter } from 'rxjs/operators';
@@ -81,6 +82,7 @@ export class AppBottomNavComponent {
   public theme = inject(ThemeService);
   public haptic = inject(HapticService);
   public moreMenu = inject(MoreMenuService);
+  private destroyRef = inject(DestroyRef);
   private notificationService = inject(InAppNotificationService);
 
   currentUrl = '/';
@@ -96,27 +98,35 @@ export class AppBottomNavComponent {
   constructor() {
     this.currentUrl = this.router.url;
     this.router.events.pipe(
-      filter((e): e is NavigationEnd => e instanceof NavigationEnd)
+      filter((e): e is NavigationEnd => e instanceof NavigationEnd),
+      takeUntilDestroyed(this.destroyRef)
     ).subscribe(e => {
       this.currentUrl = e.urlAfterRedirects;
       this.moreMenu.close();
     });
 
-    this.notificationService.unreadCount$.subscribe(count => {
-      this.unreadCount = count;
-    });
+    this.notificationService.unreadCount$
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe(count => {
+        this.unreadCount = count;
+      });
   }
 
   get isVisible(): boolean {
-    const token = this.authService.getToken();
-    if (!token) return false;
+    if (!this.authService.tokenSignal()) return false;
     const url = this.currentUrl;
     return !url.startsWith('/login') && !url.startsWith('/reset-password') && !url.startsWith('/admin');
   }
 
   get isMoreActive(): boolean {
     const url = this.currentUrl;
-    return url.startsWith('/profile') || url.startsWith('/settings') || url.startsWith('/translation') || url.startsWith('/admin');
+    return url.startsWith('/profile')
+      || url.startsWith('/settings')
+      || url.startsWith('/translation')
+      || url.startsWith('/admin')
+      || url.startsWith('/trophies')
+      || url.startsWith('/achievements')
+      || url.startsWith('/motogp-results');
   }
 
   onNavItemClick(): void {

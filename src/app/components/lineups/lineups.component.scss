@@ -36,16 +36,54 @@ app-lineups {
       0 18px 40px -8px rgba(0, 0, 0, 0.65);
   }
 
-  [data-theme='light'] .lineup-hero {
+  :host-context([data-theme='light']) .lineup-hero,
+  [data-theme='light'] & .lineup-hero {
     color: #0f172a;
     background:
       radial-gradient(circle at top right, rgba(200, 16, 46, 0.12), transparent 45%),
       radial-gradient(120% 80% at 50% 0%, rgba(255, 255, 255, 0.85) 0%, rgba(255, 255, 255, 0.25) 60%, transparent 100%),
-      linear-gradient(165deg, rgba(255, 255, 255, 0.92) 0%, rgba(244, 246, 250, 0.96) 100%);
+      linear-gradient(165deg, rgba(255, 255, 255, 0.96) 0%, rgba(244, 246, 250, 0.98) 100%);
     border: 1px solid rgba(0, 0, 0, 0.08);
     box-shadow:
       inset 0 1px 1px 0 rgba(255, 255, 255, 1),
       0 12px 32px rgba(0, 0, 0, 0.08);
+
+    .lineup-kicker {
+      color: #475569;
+    }
+
+    .lineup-hero-title {
+      color: #0f172a;
+    }
+
+    .lineup-hero-subtitle {
+      color: #475569;
+    }
+
+    .hero-pill-primary {
+      background: rgba(200, 16, 46, 0.1);
+      border-color: rgba(200, 16, 46, 0.28);
+      color: #9f1239;
+      box-shadow: none;
+    }
+
+    .hero-pill-countdown {
+      background: rgba(245, 158, 11, 0.12);
+      border-color: rgba(245, 158, 11, 0.35);
+      color: #b45309;
+      box-shadow: none;
+
+      i {
+        color: #d97706;
+      }
+    }
+
+    .hero-pill-expired {
+      background: rgba(200, 16, 46, 0.1);
+      border-color: rgba(200, 16, 46, 0.3);
+      color: #be123c;
+      box-shadow: none;
+    }
   }
 
   .lineup-hero::after {
@@ -1083,9 +1121,16 @@ app-lineups {
     }
 
     .card-header {
+      flex-wrap: wrap;
+      justify-content: space-between;
       padding: 0.65rem 0.75rem;
       font-size: 0.84rem;
-      padding-right: 150px;
+    }
+
+    .card-header-meta {
+      position: static;
+      transform: none;
+      margin-left: auto;
     }
 
     .settings-card mat-card-content {

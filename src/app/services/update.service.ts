@@ -1,13 +1,27 @@
-import { Injectable, NgZone } from '@angular/core';
+import { Injectable, NgZone, OnDestroy } from '@angular/core';
 import { SwUpdate, VersionReadyEvent } from '@angular/service-worker';
-import { BehaviorSubject, filter } from 'rxjs';
+import { BehaviorSubject, Subscription, filter } from 'rxjs';
 
 @Injectable({
   providedIn: 'root'
 })
-export class UpdateService {
+export class UpdateService implements OnDestroy {
   private updateAvailableSubject = new BehaviorSubject<boolean>(false);
   updateAvailable$ = this.updateAvailableSubject.asObservable();
+
+  private sub = new Subscription();
+  private startupTimer?: ReturnType<typeof setTimeout>;
+  private periodicTimer?: ReturnType<typeof setInterval>;
+  private lastCheckAt = 0;
+
+  private readonly onVisibilityChange = () => {
+    if (document.visibilityState === 'visible') {
+      this.checkForUpdate();
+    }
+  };
+  private readonly onFocus = () => {
+    this.checkForUpdate();
+  };
 
   constructor(
     private swUpdate: SwUpdate,
@@ -15,36 +29,35 @@ export class UpdateService {
   ) {
     if (this.swUpdate.isEnabled) {
       // Ascolta le nuove versioni pronte per l'attivazione
-      this.swUpdate.versionUpdates
-        .pipe(filter((evt): evt is VersionReadyEvent => evt.type === 'VERSION_READY'))
-        .subscribe(evt => {
-          console.log('[UpdateService] Nuova versione pronta:', evt.latestVersion.hash);
-          this.ngZone.run(() => {
-            this.updateAvailableSubject.next(true);
-          });
-        });
+      this.sub.add(
+        this.swUpdate.versionUpdates
+          .pipe(filter((evt): evt is VersionReadyEvent => evt.type === 'VERSION_READY'))
+          .subscribe(evt => {
+            console.log('[UpdateService] Nuova versione pronta:', evt.latestVersion.hash);
+            this.ngZone.run(() => {
+              this.updateAvailableSubject.next(true);
+            });
+          })
+      );
+
+      // Recovery automatico se la cache SW diventa corrotta
+      this.sub.add(
+        this.swUpdate.unrecoverable.subscribe(evt => {
+          console.error('[UpdateService] Cache SW non recuperabile, ricarico:', evt.reason);
+          document.location.reload();
+        })
+      );
 
       // Esegui controlli periodici e listener fuori da NgZone per non bloccare la stabilità dell'app
       this.ngZone.runOutsideAngular(() => {
-        // Controllo iniziale dopo 4 secondi dall'avvio
-        setTimeout(() => this.checkForUpdate(), 4000);
+        this.startupTimer = setTimeout(() => this.checkForUpdate(), 4000);
+        this.periodicTimer = setInterval(() => this.checkForUpdate(), 15 * 60 * 1000);
 
-        // Controllo periodico ogni 15 minuti
-        setInterval(() => this.checkForUpdate(), 15 * 60 * 1000);
-
-        // Controllo quando l'utente torna sulla finestra/scheda o riapre l'app PWA
         if (typeof document !== 'undefined') {
-          document.addEventListener('visibilitychange', () => {
-            if (document.visibilityState === 'visible') {
-              this.checkForUpdate();
-            }
-          });
+          document.addEventListener('visibilitychange', this.onVisibilityChange);
         }
-
         if (typeof window !== 'undefined') {
-          window.addEventListener('focus', () => {
-            this.checkForUpdate();
-          });
+          window.addEventListener('focus', this.onFocus);
         }
       });
     }
@@ -52,6 +65,10 @@ export class UpdateService {
 
   checkForUpdate(): void {
     if (!this.swUpdate.isEnabled) return;
+    const now = Date.now();
+    if (now - this.lastCheckAt < 30_000) return;
+    this.lastCheckAt = now;
+
     this.swUpdate.checkForUpdate().then(hasUpdate => {
       if (hasUpdate) {
         console.log('[UpdateService] Trovato nuovo aggiornamento sul server, download in corso...');
@@ -63,6 +80,20 @@ export class UpdateService {
 
   reloadApp() {
     this.updateAvailableSubject.next(false);
-    this.swUpdate.activateUpdate().then(() => document.location.reload());
+    this.swUpdate.activateUpdate()
+      .catch(err => console.warn('[UpdateService] activateUpdate fallito:', err))
+      .then(() => document.location.reload());
+  }
+
+  ngOnDestroy(): void {
+    this.sub.unsubscribe();
+    if (this.startupTimer) clearTimeout(this.startupTimer);
+    if (this.periodicTimer) clearInterval(this.periodicTimer);
+    if (typeof document !== 'undefined') {
+      document.removeEventListener('visibilitychange', this.onVisibilityChange);
+    }
+    if (typeof window !== 'undefined') {
+      window.removeEventListener('focus', this.onFocus);
+    }
   }
 }

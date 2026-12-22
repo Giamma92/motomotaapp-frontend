@@ -1,4 +1,5 @@
-import { Component, OnInit, OnDestroy, inject } from "@angular/core";
+import { Component, OnInit, OnDestroy, DestroyRef, inject } from "@angular/core";
+import { takeUntilDestroyed } from "@angular/core/rxjs-interop";
 import { FormBuilder, FormGroup, Validators } from "@angular/forms";
 import { MatDialog } from "@angular/material/dialog";
 import { Router, ActivatedRoute } from "@angular/router";
@@ -88,9 +89,11 @@ export abstract class BaseBetComponent implements OnInit, OnDestroy {
     });
   }
 
+  protected destroyRef = inject(DestroyRef);
+
   ngOnInit(): void {
     this.raceId = this.route.snapshot.paramMap.get('id');
-    this.championshipService.getChampIdObs().subscribe((champId: number) => {
+    this.championshipService.getChampIdObs().pipe(takeUntilDestroyed(this.destroyRef)).subscribe((champId: number) => {
       if (champId > 0) {
         this.champId = champId;
         this.loadChampionshipConfiguration(champId);
@@ -101,6 +104,9 @@ export abstract class BaseBetComponent implements OnInit, OnDestroy {
   }
 
   onSubmit(): void {
+    if (this.loading) {
+      return;
+    }
     if (this.maxBetsPerRace && this.existingBetsCurrentRace.length >= this.maxBetsPerRace) {
       this.notificationService.showError('bets.maxBetsReached', { count: this.maxBetsPerRace });
       return;
@@ -124,6 +130,7 @@ export abstract class BaseBetComponent implements OnInit, OnDestroy {
           };
           this.loadRaceBetsAndUpdateValidations();
           this.loadAllCalendarBetsAndUpdateRiders();
+          this.betForm.reset({ rider_id: '', position: '', points: '' });
           //this.router.navigate(['/race-detail', this.raceId]);
         },
         error: (err) => {
@@ -150,7 +157,7 @@ export abstract class BaseBetComponent implements OnInit, OnDestroy {
         this.existingBetsCurrentRace = existingBets;
         this.existingBetsPointsSum = existingBets.reduce((acc, bet) => acc + bet.points, 0);
         this.updatePointsValidation();
-        this.betType === 'race' && this.updateMaxBetsValidation();
+        this.updateMaxBetsValidation();
       },
       error: (err) => console.error('Error loading existing bets', err)
     });
@@ -180,6 +187,9 @@ export abstract class BaseBetComponent implements OnInit, OnDestroy {
 
   get selectedRiderId(): number | null {
     const raw = this.betForm.get('rider_id')?.value;
+    if (raw === null || raw === undefined || raw === '') {
+      return null;
+    }
     const riderId = Number(raw);
     return Number.isFinite(riderId) ? riderId : null;
   }
@@ -470,7 +480,7 @@ export abstract class BaseBetComponent implements OnInit, OnDestroy {
         this.loadLineupRace();
         const positionControl = this.betForm.get('position');
         if (positionControl) {
-          positionControl.addValidators(Validators.max(this.riders.length));
+          positionControl.setValidators([Validators.required, Validators.min(1), Validators.max(this.riders.length)]);
           positionControl.updateValueAndValidity();
         }
       },

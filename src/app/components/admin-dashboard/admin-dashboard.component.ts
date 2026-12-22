@@ -76,7 +76,8 @@ import { ChampionshipAdminComponent } from './championship-admin/championship-ad
                   (ngModelChange)="onChampionshipChange()"
                   class="bg-transparent text-xs font-black outline-none cursor-pointer flex-1 md:flex-initial min-w-0 truncate"
                   [ngClass]="theme.mode() === 'light' ? 'text-zinc-900' : 'text-white'">
-                  <option *ngFor="let c of championships" [value]="c.id" class="bg-zinc-900 text-white">
+                  <option *ngFor="let c of championships" [ngValue]="c.id"
+                          [ngClass]="theme.mode() === 'light' ? 'bg-white text-zinc-900' : 'bg-zinc-900 text-white'">
                     {{ c.description }} ({{ c.year }})
                   </option>
                 </select>
@@ -187,11 +188,11 @@ import { ChampionshipAdminComponent } from './championship-admin/championship-ad
           <div *ngIf="activeTab === 'calendar'">
             <app-calendar-admin [championshipId]="selectedChampionshipId"></app-calendar-admin>
           </div>
+        </div>
 
-          <!-- Tab 5: Campionati -->
-          <div *ngIf="activeTab === 'championships'">
-            <app-championship-admin></app-championship-admin>
-          </div>
+        <!-- Tab 5: Campionati (always accessible even when no championships exist yet) -->
+        <div *ngIf="!loading && activeTab === 'championships'">
+          <app-championship-admin></app-championship-admin>
         </div>
 
       </main>
@@ -275,7 +276,7 @@ export class AdminDashboardComponent implements OnInit {
   }
 
   onChampionshipChange(): void {
-    // When changing championship in dropdown, components receive the new @Input() championshipId
+    this.selectedChampionshipId = this.selectedChampionshipId != null ? Number(this.selectedChampionshipId) : null;
   }
 
   goBack(): void {

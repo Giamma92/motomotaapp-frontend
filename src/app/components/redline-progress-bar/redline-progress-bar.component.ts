@@ -1,4 +1,4 @@
-import { Component, inject, OnInit, OnDestroy } from '@angular/core';
+import { Component, inject, OnInit, OnDestroy, effect, ChangeDetectorRef } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { Router, NavigationStart, NavigationEnd, NavigationCancel, NavigationError } from '@angular/router';
 import { Subscription } from 'rxjs';
@@ -13,7 +13,6 @@ import { LoadingService } from '../../services/loading.service';
       *ngIf="isVisible"
       class="redline-container"
       [class.redline-fading]="isFading"
-      aria-hidden="true"
       role="progressbar"
       aria-label="Caricamento in corso">
       <div class="redline-track">
@@ -112,11 +111,34 @@ import { LoadingService } from '../../services/loading.service';
 export class RedlineProgressBarComponent implements OnInit, OnDestroy {
   public loadingService = inject(LoadingService);
   private router = inject(Router);
+  private cdr = inject(ChangeDetectorRef);
 
   isVisible = false;
   isFading = false;
+  private wasLoading = false;
   private fadeTimeout: any;
   private sub = new Subscription();
+
+  constructor() {
+    effect(() => {
+      const active = this.loadingService.isLoading();
+      if (active && !this.wasLoading) {
+        clearTimeout(this.fadeTimeout);
+        this.isFading = false;
+        this.isVisible = true;
+        this.cdr.markForCheck();
+      } else if (!active && this.wasLoading) {
+        this.isFading = true;
+        this.cdr.markForCheck();
+        this.fadeTimeout = setTimeout(() => {
+          this.isVisible = false;
+          this.isFading = false;
+          this.cdr.markForCheck();
+        }, 260);
+      }
+      this.wasLoading = active;
+    });
+  }
 
   ngOnInit(): void {
     // Router events subscription
@@ -133,28 +155,6 @@ export class RedlineProgressBarComponent implements OnInit, OnDestroy {
         }
       })
     );
-
-    // Watch loading state
-    let wasLoading = false;
-    const interval = setInterval(() => {
-      const active = this.loadingService.isLoading();
-      if (active && !wasLoading) {
-        clearTimeout(this.fadeTimeout);
-        this.isFading = false;
-        this.isVisible = true;
-      } else if (!active && wasLoading) {
-        this.isFading = true;
-        this.fadeTimeout = setTimeout(() => {
-          this.isVisible = false;
-          this.isFading = false;
-        }, 260);
-      }
-      wasLoading = active;
-    }, 50);
-
-    this.sub.add({
-      unsubscribe: () => clearInterval(interval)
-    });
   }
 
   ngOnDestroy(): void {

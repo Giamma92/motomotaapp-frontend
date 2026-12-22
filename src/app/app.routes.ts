@@ -27,12 +27,12 @@ export const routes: Routes = [
   // A route for a lineups page.
   { path: 'lineups/:id', loadComponent: () => import('./components/lineups/lineups.component').then(m => m.LineupsComponent), canActivate: [AuthGuard, RaceAccessGuard] },
   // A route for a calendar page.
-  { path: 'calendar', loadComponent: () => import('./components/calendar/calendar.component').then(m => m.CalendarComponent) },
+  { path: 'calendar', loadComponent: () => import('./components/calendar/calendar.component').then(m => m.CalendarComponent), canActivate: [AuthGuard] },
   // A route for Race details page.
-  { path: 'race-detail/:id', loadComponent: () => import('./components/race-detail/race-detail.component').then(m => m.RaceDetailComponent) },
+  { path: 'race-detail/:id', loadComponent: () => import('./components/race-detail/race-detail.component').then(m => m.RaceDetailComponent), canActivate: [AuthGuard] },
   // A route for MotoGP results page.
-  { path: 'motogp-results', loadComponent: () => import('./components/motogp-results/motogp-results.component').then(m => m.MotoGPResultsComponent) },
-  { path: 'motogp-results/:championshipId/:calendarId', loadComponent: () => import('./components/motogp-results/motogp-results.component').then(m => m.MotoGPResultsComponent) },
+  { path: 'motogp-results', loadComponent: () => import('./components/motogp-results/motogp-results.component').then(m => m.MotoGPResultsComponent), canActivate: [AuthGuard] },
+  { path: 'motogp-results/:championshipId/:calendarId', loadComponent: () => import('./components/motogp-results/motogp-results.component').then(m => m.MotoGPResultsComponent), canActivate: [AuthGuard] },
   // A route for championship standings breakdown page.
   { path: 'standings-breakdown', loadComponent: () => import('./components/standings-breakdown/standings-breakdown.component').then(m => m.StandingsBreakdownComponent), canActivate: [AuthGuard] },
   // Trophy History (Hall of Fame)

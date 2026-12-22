@@ -1,4 +1,4 @@
-import { Component } from '@angular/core';
+import { Component, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormBuilder, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import { MatCardModule } from '@angular/material/card';
@@ -6,7 +6,6 @@ import { MatInputModule } from '@angular/material/input';
 import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
 import { Router } from '@angular/router';
-import * as CryptoJS from 'crypto-js';
 import { AuthService } from '../../services/auth.service';
 import { TranslatePipe } from '../../pipes/translate.pipe';
 import { NavigationService } from '../../services/navigation.service';
@@ -36,12 +35,19 @@ import { NavigationService } from '../../services/navigation.service';
       <main class="reset-main">
         <section class="reset-panel">
           <form class="reset-form" [formGroup]="resetForm" (ngSubmit)="onSave()">
+            <mat-form-field appearance="outline" class="full-width" *ngIf="requiresCurrentPassword">
+              <mat-label>{{ 'resetPassword.currentPassword' | t }}</mat-label>
+              <input matInput [type]="showPassword ? 'text' : 'password'" formControlName="currentPassword" autocomplete="current-password" required>
+              <mat-icon matPrefix>lock_clock</mat-icon>
+            </mat-form-field>
+
             <mat-form-field appearance="outline" class="full-width">
               <mat-label>{{ 'resetPassword.newPassword' | t }}</mat-label>
               <input matInput [type]="showPassword ? 'text' : 'password'" formControlName="password" required>
               <button mat-icon-button matSuffix type="button" (click)="toggleShowPassword()" [attr.aria-label]="showPassword ? ('resetPassword.hide' | t) : ('resetPassword.show' | t)">
                 <mat-icon>{{ showPassword ? 'visibility_off' : 'visibility' }}</mat-icon>
               </button>
+              <mat-error *ngIf="resetForm.get('password')?.hasError('minlength')">Minimo 8 caratteri</mat-error>
             </mat-form-field>
 
             <mat-form-field appearance="outline" class="full-width">
@@ -133,11 +139,12 @@ import { NavigationService } from '../../services/navigation.service';
     }
   `]
 })
-export class ResetPasswordComponent {
+export class ResetPasswordComponent implements OnInit {
   resetForm: FormGroup;
   loading: boolean = false;
   errorMessage: string | null = null;
   showPassword: boolean = false;
+  requiresCurrentPassword: boolean = true;
 
   constructor(
     private formBuilder: FormBuilder,
@@ -146,8 +153,28 @@ export class ResetPasswordComponent {
     private navService: NavigationService
   ) {
     this.resetForm = this.formBuilder.group({
+      currentPassword: ['', [Validators.required]],
       password: ['', [Validators.required, Validators.minLength(8)]],
       confirmPassword: ['', [Validators.required]]
+    });
+  }
+
+  ngOnInit(): void {
+    this.authService.getUserInfo().subscribe({
+      next: (user) => {
+        this.requiresCurrentPassword = user?.pwd_reset !== 1;
+        const currentCtrl = this.resetForm.get('currentPassword');
+        if (this.requiresCurrentPassword) {
+          currentCtrl?.setValidators([Validators.required]);
+        } else {
+          currentCtrl?.clearValidators();
+          currentCtrl?.setValue('');
+        }
+        currentCtrl?.updateValueAndValidity();
+      },
+      error: () => {
+        this.requiresCurrentPassword = true;
+      }
     });
   }
 
@@ -160,8 +187,9 @@ export class ResetPasswordComponent {
   }
 
   onSave(): void {
-    if (this.resetForm.invalid) return;
+    if (this.resetForm.invalid || this.loading) return;
 
+    const currentPassword: string = this.resetForm.value.currentPassword;
     const password: string = this.resetForm.value.password;
     const confirmPassword: string = this.resetForm.value.confirmPassword;
 
@@ -173,17 +201,18 @@ export class ResetPasswordComponent {
     this.loading = true;
     this.errorMessage = null;
 
-    const hashedPassword = CryptoJS.SHA256(password).toString();
-
-    this.authService.resetPassword(hashedPassword).subscribe({
+    this.authService.resetPassword(
+      password,
+      this.requiresCurrentPassword ? currentPassword : undefined
+    ).subscribe({
       next: () => {
         this.loading = false;
         this.authService.logout();
         this.router.navigate(['/login']);
       },
-      error: () => {
+      error: (err) => {
         this.loading = false;
-        this.errorMessage = 'Failed to reset password. Please try again.';
+        this.errorMessage = err?.error?.error || 'Failed to reset password. Please try again.';
       }
     });
   }

@@ -1,5 +1,5 @@
 import { Injectable } from '@angular/core';
-import { BehaviorSubject, Observable, of, tap, catchError, forkJoin } from 'rxjs';
+import { BehaviorSubject, Observable, of, tap, catchError, throwError, forkJoin } from 'rxjs';
 import { HttpService } from './http.service';
 import { AuthService } from './auth.service';
 import { UserSettingsService } from './user-settings.service';
@@ -27,6 +27,7 @@ export interface Translation {
 @Injectable({ providedIn: 'root' })
 export class I18nService {
   private translations: TranslationsMap = {};
+  private warnedKeys = new Set<string>();
   private languageSubject = new BehaviorSubject<string>(I18nService.getInitialLanguage());
   language$ = this.languageSubject.asObservable();
   private translationsSubject = new BehaviorSubject<TranslationsMap>({});
@@ -78,15 +79,18 @@ export class I18nService {
     }
   }
 
-  setLanguage(langCode: string, champId?: number): Observable<TranslationsMap> {
+  setLanguage(langCode: string, champId?: number, forceRefresh = false): Observable<TranslationsMap> {
     let normalized = (langCode || DEFAULT_LANGUAGE).toLowerCase().trim();
     if (!ALLOWED_LANGUAGES.includes(normalized)) {
       normalized = DEFAULT_LANGUAGE;
     }
 
-    const alreadyLoaded = this.currentLanguage === normalized && Object.keys(this.translations).length > 0;
+    const alreadyLoaded = !forceRefresh && this.currentLanguage === normalized && Object.keys(this.translations).length > 0;
     this.languageSubject.next(normalized);
     localStorage.setItem('lang', normalized);
+    if (typeof document !== 'undefined') {
+      document.documentElement.lang = normalized;
+    }
 
     if (champId !== undefined) {
       this.persistUserPreferenceIfAuthenticated(champId, normalized);
@@ -101,9 +105,10 @@ export class I18nService {
         this.translations = map;
         this.translationsSubject.next(this.translations);
       }),
-      catchError(() => {
-        this.translations = {};
-        this.translationsSubject.next(this.translations);
+      catchError((err) => {
+        if (forceRefresh) {
+          return throwError(() => err);
+        }
         return of(this.translations);
       })
     );
@@ -112,14 +117,15 @@ export class I18nService {
   translate(key: string, params?: Record<string, string | number>): string {
     if (!key) return '';
     const value = this.translations[key] ?? key;
-    if (value === key && !key.startsWith('nav.') && !key.startsWith('more.')) {
+    if (value === key && !key.startsWith('nav.') && !key.startsWith('more.') && !this.warnedKeys.has(key)) {
+      this.warnedKeys.add(key);
       console.warn('key not found', key);
     }
     if (!params) return value;
     return Object.keys(params).reduce((acc, p) => acc.replace(new RegExp(`{${p}}`, 'g'), String(params[p])), value);
   }
 
-  private fetchTranslations(langCode: string): Observable<TranslationsMap> {
+  private fetchTranslations(langCode: string, silent = false): Observable<TranslationsMap> {
     const cacheKey = `translations_${langCode}`;
     const cached = localStorage.getItem(cacheKey);
     const cacheTimestamp = localStorage.getItem(`${cacheKey}_timestamp`);
@@ -138,7 +144,8 @@ export class I18nService {
       }
     }
 
-    return this.httpService.genericGet<TranslationsMap>(`i18n/${langCode}`).pipe(
+    const extraHeaders = silent ? { 'X-Silent-Loading': 'true' } : undefined;
+    return this.httpService.genericGet<TranslationsMap>(`i18n/${langCode}`, extraHeaders).pipe(
       tap(translations => {
         localStorage.setItem(cacheKey, JSON.stringify(translations));
         localStorage.setItem(`${cacheKey}_timestamp`, now.toString());
@@ -163,7 +170,7 @@ export class I18nService {
     const cacheKey = `translations_${langCode}`;
     localStorage.removeItem(cacheKey);
     localStorage.removeItem(`${cacheKey}_timestamp`);
-    return this.setLanguage(langCode);
+    return this.setLanguage(langCode, undefined, true);
   }
 
   preloadLanguages(availableLanguages: string[] = ALLOWED_LANGUAGES): Observable<TranslationsMap[]> {
@@ -179,7 +186,7 @@ export class I18nService {
     }
 
     const preloadObservables = languagesToPreload.map(lang =>
-      this.fetchTranslations(lang).pipe(
+      this.fetchTranslations(lang, true).pipe(
         catchError(() => of({}))
       )
     );

@@ -3,11 +3,10 @@ import { ThemeService } from '../../services/theme.service';
 import { FormGroup, FormBuilder, Validators, ReactiveFormsModule, FormsModule } from '@angular/forms';
 import { CommonModule } from '@angular/common';
 import { AuthService } from '../../services/auth.service';
-import { Router } from '@angular/router';
+import { Router, ActivatedRoute } from '@angular/router';
 import { MatInputModule } from '@angular/material/input';
 import { MatButtonModule } from '@angular/material/button';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
-import * as CryptoJS from 'crypto-js';
 import { MatIconModule } from '@angular/material/icon';
 import { MatSelectModule } from '@angular/material/select';
 import { I18nService } from '../../services/i18n.service';
@@ -198,6 +197,11 @@ import { Subscription } from 'rxjs';
             </button>
           </form>
 
+          <div *ngIf="sessionExpired && !errorMessage" class="error-message" role="status">
+            <mat-icon>schedule</mat-icon>
+            {{ sessionExpiredMessage }}
+          </div>
+
           <div *ngIf="errorMessage" class="error-message">
             <mat-icon>error</mat-icon>
             {{ errorMessage }}
@@ -213,6 +217,7 @@ export class LoginComponent implements OnInit, OnDestroy {
   public theme = inject(ThemeService);
   loginForm: FormGroup;
   errorMessage: string | null = null;
+  sessionExpired: boolean = false;
   loading: boolean = false;
   showPassword: boolean = false;
   rememberMe: boolean = true;
@@ -230,10 +235,16 @@ export class LoginComponent implements OnInit, OnDestroy {
     private fb: FormBuilder,
     private authService: AuthService,
     private router: Router,
+    private route: ActivatedRoute,
     private i18n: I18nService,
     private userSettingsService: UserSettingsService
   ) {
-    const savedUser = localStorage.getItem('motomota_remembered_user') || '';
+    let savedUser = '';
+    try {
+      savedUser = localStorage.getItem('motomota_remembered_user') || '';
+    } catch {
+      savedUser = '';
+    }
     this.loginForm = this.fb.group({
       username: [savedUser, Validators.required],
       password: ['', Validators.required],
@@ -243,6 +254,7 @@ export class LoginComponent implements OnInit, OnDestroy {
   }
 
   ngOnInit(): void {
+    this.sessionExpired = this.route.snapshot.queryParamMap.get('expired') === 'true';
     this.currentLang = this.i18n.currentLanguage || 'it';
     this.langSub = this.i18n.language$.subscribe((lang) => {
       this.currentLang = lang;
@@ -253,63 +265,78 @@ export class LoginComponent implements OnInit, OnDestroy {
     this.langSub?.unsubscribe();
   }
 
+  get sessionExpiredMessage(): string {
+    const key = 'login.sessionExpired';
+    const translated = this.i18n.translate(key);
+    if (translated && translated !== key) {
+      return translated;
+    }
+    switch (this.currentLang) {
+      case 'en': return 'Session expired. Please sign in again.';
+      case 'es': return 'Sesión expirada. Vuelve a iniciar sesión.';
+      case 'fr': return 'Session expirée. Veuillez vous reconnecter.';
+      default: return 'Sessione scaduta. Effettua di nuovo l\'accesso.';
+    }
+  }
+
   toggleShowPassword(): void {
     this.showPassword = !this.showPassword;
   }
 
   onSubmit(): void {
-    if (this.loginForm.valid) {
-      this.loading = true;
-      let { username, password } = this.loginForm.value;
+    if (this.loginForm.invalid || this.loading) {
+      return;
+    }
 
-      if (this.rememberMe) {
-        localStorage.setItem('motomota_remembered_user', username);
-      } else {
-        localStorage.removeItem('motomota_remembered_user');
-      }
+    this.loading = true;
+    this.errorMessage = null;
+    this.sessionExpired = false;
+    const { username, password } = this.loginForm.value;
 
-      // 🔹 Hash the password using SHA-256
-      const hashedPassword = CryptoJS.SHA256(password).toString();
+    if (this.rememberMe) {
+      localStorage.setItem('motomota_remembered_user', username);
+    } else {
+      localStorage.removeItem('motomota_remembered_user');
+    }
 
-      this.authService.login(username, hashedPassword).subscribe({
-        next: (res) => {
-          this.authService.setToken(res.token);
+    this.authService.login(username, password).subscribe({
+      next: (res) => {
+        this.authService.setToken(res.token);
 
-          // If language was explicitly selected on the login page, save it to user_settings
-          if (this.langManuallyChanged) {
-            this.userSettingsService.updateUserSettings(undefined, this.currentLang).subscribe({ error: () => {} });
-          } else if (res.language) {
-            // Apply language preference stored in DB
-            if (res.language !== this.i18n.currentLanguage) {
-              this.i18n.setLanguage(res.language).subscribe();
-            }
-          } else {
-            // No preference saved yet in DB: persist current active language
-            this.userSettingsService.updateUserSettings(undefined, this.currentLang).subscribe({ error: () => {} });
+        // If language was explicitly selected on the login page, save it to user_settings
+        if (this.langManuallyChanged) {
+          this.userSettingsService.updateUserSettings(undefined, this.currentLang).subscribe({ error: () => {} });
+        } else if (res.language) {
+          // Apply language preference stored in DB
+          if (res.language !== this.i18n.currentLanguage) {
+            this.i18n.setLanguage(res.language).subscribe();
           }
+        } else {
+          // No preference saved yet in DB: persist current active language
+          this.userSettingsService.updateUserSettings(undefined, this.currentLang).subscribe({ error: () => {} });
+        }
 
-          this.authService.getUserInfo().subscribe({
-            next: (user) => {
-              this.loading = false;
-              if (user?.pwd_reset === 1) {
-                this.router.navigate(['/reset-password']);
-              } else {
-                this.router.navigate(['/']);
-              }
-            },
-            error: () => {
-              this.loading = false;
+        this.authService.getUserInfo().subscribe({
+          next: (user) => {
+            this.loading = false;
+            if (user?.pwd_reset === 1) {
+              this.router.navigate(['/reset-password']);
+            } else {
               this.router.navigate(['/']);
             }
-          });
-        },
-        error: (err) => {
-          this.loading = false;
-          console.error('Login error:', err);
-          this.errorMessage = this.i18n.translate('login.invalid');
-        },
-      });
-    }
+          },
+          error: () => {
+            this.loading = false;
+            this.router.navigate(['/']);
+          }
+        });
+      },
+      error: (err) => {
+        this.loading = false;
+        console.error('Login error:', err);
+        this.errorMessage = this.i18n.translate('login.invalid');
+      },
+    });
   }
 
   onLanguageChange(code: string) {

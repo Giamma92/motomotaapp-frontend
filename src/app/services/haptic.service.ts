@@ -5,14 +5,24 @@ import { Injectable } from '@angular/core';
 })
 export class HapticService {
   private iosLabel?: HTMLElement;
-  private audioCtx?: AudioContext;
+  private isIosTouch = false;
 
   constructor() {
-    this.initIosHaptic();
+    this.isIosTouch = this.detectIosTouch();
+    if (this.isIosTouch) {
+      this.initIosHaptic();
+    }
+  }
+
+  private detectIosTouch(): boolean {
+    if (typeof navigator === 'undefined') return false;
+    const ua = navigator.userAgent || '';
+    return /iPhone|iPad|iPod/i.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
   }
 
   /**
-   * Inietta un interruttore nativo nascosto.
+   * Inietta un interruttore nativo visivamente nascosto (senza display:none,
+   * che disabilita il motore Taptic su WebKit).
    * Su iOS 17.4+ e iOS 18+, simulare un click sulla label di un
    * <input type="checkbox" switch> attiva direttamente il motore Taptic di iOS.
    */
@@ -24,12 +34,15 @@ export class HapticService {
       container.style.position = 'fixed';
       container.style.top = '-9999px';
       container.style.left = '-9999px';
+      container.style.width = '1px';
+      container.style.height = '1px';
+      container.style.overflow = 'hidden';
       container.style.opacity = '0';
       container.style.pointerEvents = 'none';
       container.setAttribute('aria-hidden', 'true');
       container.innerHTML = `
-        <input type="checkbox" switch id="ios-haptic-trigger" style="display:none">
-        <label for="ios-haptic-trigger" id="ios-haptic-label" style="display:none">haptic</label>
+        <input type="checkbox" switch id="ios-haptic-trigger" tabindex="-1">
+        <label for="ios-haptic-trigger" id="ios-haptic-label">haptic</label>
       `;
       document.body.appendChild(container);
       this.iosLabel = document.getElementById('ios-haptic-label') || undefined;
@@ -39,46 +52,9 @@ export class HapticService {
   }
 
   private triggerIosTaptic(): void {
+    if (!this.isIosTouch || !this.iosLabel) return;
     try {
-      if (this.iosLabel) {
-        this.iosLabel.click();
-      }
-    } catch {}
-  }
-
-  /**
-   * Genera un micro-impulso tattile a bassa frequenza tramite Web Audio API.
-   * Garantisce un feedback immediato e percepibile sui dispositivi Apple
-   * che limitano l'API navigator.vibrate.
-   */
-  private playTactileImpulse(freq: number = 140, duration: number = 0.015): void {
-    try {
-      if (typeof window === 'undefined') return;
-      const AudioCtxClass = window.AudioContext || (window as any).webkitAudioContext;
-      if (!AudioCtxClass) return;
-
-      if (!this.audioCtx || this.audioCtx.state === 'closed') {
-        this.audioCtx = new AudioCtxClass();
-      }
-      if (this.audioCtx.state === 'suspended') {
-        this.audioCtx.resume();
-      }
-
-      const osc = this.audioCtx.createOscillator();
-      const gain = this.audioCtx.createGain();
-
-      osc.type = 'triangle';
-      osc.frequency.setValueAtTime(freq, this.audioCtx.currentTime);
-      osc.frequency.exponentialRampToValueAtTime(25, this.audioCtx.currentTime + duration);
-
-      gain.gain.setValueAtTime(0.3, this.audioCtx.currentTime);
-      gain.gain.exponentialRampToValueAtTime(0.001, this.audioCtx.currentTime + duration);
-
-      osc.connect(gain);
-      gain.connect(this.audioCtx.destination);
-
-      osc.start();
-      osc.stop(this.audioCtx.currentTime + duration);
+      this.iosLabel.click();
     } catch {}
   }
 
@@ -88,7 +64,6 @@ export class HapticService {
   light(): void {
     this.vibrate(10);
     this.triggerIosTaptic();
-    this.playTactileImpulse(180, 0.012);
   }
 
   /**
@@ -97,7 +72,6 @@ export class HapticService {
   medium(): void {
     this.vibrate(22);
     this.triggerIosTaptic();
-    this.playTactileImpulse(140, 0.018);
   }
 
   /**
@@ -106,8 +80,9 @@ export class HapticService {
   success(): void {
     this.vibrate([15, 45, 20]);
     this.triggerIosTaptic();
-    setTimeout(() => this.triggerIosTaptic(), 50);
-    this.playTactileImpulse(220, 0.025);
+    if (this.isIosTouch) {
+      setTimeout(() => this.triggerIosTaptic(), 50);
+    }
   }
 
   /**
@@ -116,7 +91,6 @@ export class HapticService {
   warning(): void {
     this.vibrate([25, 40, 25]);
     this.triggerIosTaptic();
-    this.playTactileImpulse(90, 0.03);
   }
 
   /**
@@ -128,15 +102,11 @@ export class HapticService {
 
   /**
    * Feedback aptico "tiro di corda" / cricchetto di avviamento a strappo MotoGP.
-   * Scatta progressivamente durante il trascinamento del pull-to-refresh:
-   * ad ogni tacca aumenta frequenza e tensione meccanica.
    */
   ropePullTick(tensionStep: number): void {
     const duration = Math.min(18, 6 + tensionStep * 2);
     this.vibrate(duration);
     this.triggerIosTaptic();
-    const freq = 130 + tensionStep * 28;
-    this.playTactileImpulse(freq, 0.009);
   }
 
   /**
@@ -145,15 +115,22 @@ export class HapticService {
   ropeSnap(): void {
     this.vibrate([16, 25, 20]);
     this.triggerIosTaptic();
-    setTimeout(() => this.triggerIosTaptic(), 35);
-    this.playTactileImpulse(340, 0.02);
+    if (this.isIosTouch) {
+      setTimeout(() => this.triggerIosTaptic(), 35);
+    }
   }
 
   private vibrate(pattern: number | number[]): void {
     try {
-      if (typeof window !== 'undefined' && 'navigator' in window && typeof navigator.vibrate === 'function') {
-        navigator.vibrate(pattern);
+      if (typeof window === 'undefined' || !('navigator' in window) || typeof navigator.vibrate !== 'function') {
+        return;
       }
+      // Avoid Chrome intervention error before first user gesture
+      const ua = (navigator as Navigator & { userActivation?: { hasBeenActive: boolean } }).userActivation;
+      if (ua && !ua.hasBeenActive) {
+        return;
+      }
+      navigator.vibrate(pattern);
     } catch {}
   }
 }

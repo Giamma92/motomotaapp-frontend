@@ -1,7 +1,8 @@
 // src/app/services/championship.service.ts
-import { Injectable } from '@angular/core';
-import { BehaviorSubject, Observable, shareReplay } from 'rxjs';
+import { Injectable, effect } from '@angular/core';
+import { BehaviorSubject, Observable, shareReplay, catchError, throwError } from 'rxjs';
 import { HttpService } from './http.service';
+import { AuthService } from './auth.service';
 
 export interface Championship {
   id: number;
@@ -44,16 +45,33 @@ export class ChampionshipService {
   }
 
   constructor(
-    private httpService: HttpService
+    private httpService: HttpService,
+    private authService: AuthService
   ) {
     this._selectedChampionshipId = 0;
-    this.getDefaultChampionship().subscribe({
-      next: (champ: Championship) => {
-        this.selectedChampionshipId = champ.id;
-      }
-    });
     this.subjChampId = new BehaviorSubject<number>(this._selectedChampionshipId);
     this.subjChampObs = this.subjChampId.asObservable();
+
+    effect(() => {
+      this.authService.tokenSignal();
+      if (this.authService.isAuthenticated()) {
+        if (this._selectedChampionshipId <= 0) {
+          this.getDefaultChampionship().subscribe({
+            next: (champ: Championship) => {
+              if (champ?.id) {
+                this.selectedChampionshipId = champ.id;
+              }
+            },
+            error: () => {}
+          });
+        }
+      } else {
+        this.defaultChamp$ = undefined;
+        this.configCache.clear();
+        this._selectedChampionshipId = 0;
+        this.subjChampId.next(0);
+      }
+    });
   }
 
   private defaultChamp$?: Observable<Championship>;
@@ -67,6 +85,10 @@ export class ChampionshipService {
   getDefaultChampionship(forceRefresh = false): Observable<Championship> {
     if (forceRefresh || !this.defaultChamp$) {
       this.defaultChamp$ = this.httpService.genericGet<Championship>(`championship/default`).pipe(
+        catchError(err => {
+          this.defaultChamp$ = undefined;
+          return throwError(() => err);
+        }),
         shareReplay(1)
       );
     }
@@ -83,6 +105,10 @@ export class ChampionshipService {
       this.configCache.set(
         championshipId,
         this.httpService.genericGet<ChampionshipConfig>(`championship/${championshipId}/config`).pipe(
+          catchError(err => {
+            this.configCache.delete(championshipId);
+            return throwError(() => err);
+          }),
           shareReplay(1)
         )
       );

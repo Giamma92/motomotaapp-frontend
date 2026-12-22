@@ -22,14 +22,14 @@ export class AuthGuard implements CanActivate {
       try {
         const decoded = jwtDecode<TokenPayload>(token);
         const currentTime = Date.now() / 1000; // current time in seconds
-        if (decoded.exp && decoded.exp < currentTime) {
+        if (!decoded.exp || decoded.exp < currentTime) {
           // Token has expired.
           this.authService.logout();
           return this.router.parseUrl('/login');
         }
         // Token exists and is not expired.
         // If already going to reset-password, allow it to avoid redirect loops
-        if (state.url === '/reset-password') {
+        if (state.url.startsWith('/reset-password')) {
           return true;
         }
         try {
@@ -37,7 +37,12 @@ export class AuthGuard implements CanActivate {
           if (user?.pwd_reset === 1) {
             return this.router.parseUrl('/reset-password');
           }
-        } catch {}
+        } catch (err: any) {
+          if (err?.status === 401) {
+            this.authService.logout();
+            return this.router.parseUrl('/login');
+          }
+        }
         return true;
       } catch (error) {
         console.error('Error decoding token:', error);

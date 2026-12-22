@@ -25,5 +25,34 @@
         ]
       }
     }
+  ],
+  "dataGroups": [
+    {
+      "name": "i18n-cache",
+      "urls": [
+        "https://motomotaapp-backend.vercel.app/api/i18n/**"
+      ],
+      "cacheConfig": {
+        "strategy": "performance",
+        "maxSize": 10,
+        "maxAge": "1d"
+      }
+    },
+    {
+      "name": "api-readonly-cache",
+      "urls": [
+        "https://motomotaapp-backend.vercel.app/api/championship/**",
+        "https://motomotaapp-backend.vercel.app/api/championships",
+        "https://motomotaapp-backend.vercel.app/api/calendar/**",
+        "https://motomotaapp-backend.vercel.app/api/standings/**",
+        "https://motomotaapp-backend.vercel.app/api/trophies/**"
+      ],
+      "cacheConfig": {
+        "strategy": "freshness",
+        "maxSize": 60,
+        "maxAge": "6h",
+        "timeout": "5s"
+      }
+    }
   ]
 }

@@ -1,4 +1,5 @@
-import { Component, OnInit, ViewEncapsulation } from '@angular/core';
+import { Component, OnInit, ViewEncapsulation, DestroyRef, inject } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { CommonModule } from '@angular/common';
 import { ChampionshipService, Championship } from '../../services/championship.service';
 import { Router } from '@angular/router';
@@ -135,6 +136,8 @@ export class SettingsComponent implements OnInit {
   private originalChampionshipId: number | null = null;
   private originalLanguage: string | null = null;
 
+  private destroyRef = inject(DestroyRef);
+
   constructor(
     private fb: FormBuilder,
     private championshipService: ChampionshipService,
@@ -150,7 +153,9 @@ export class SettingsComponent implements OnInit {
       language: ['', Validators.required],
     });
 
-    this.settingsForm.get('championship_id')?.valueChanges.subscribe(champId => {
+    this.settingsForm.get('championship_id')?.valueChanges
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe(champId => {
       if (champId) {
         this.loadNotificationSettings(champId);
       }
@@ -184,10 +189,16 @@ export class SettingsComponent implements OnInit {
 
   toggleNotif(category: keyof NotificationSettings, event: Event): void {
     const checked = (event.target as HTMLInputElement).checked;
+    const prev = this.notifSettings[category];
     this.notifSettings[category] = checked;
     if (this.selectedChampionshipId) {
       this.inAppNotificationService.updateSettings(this.selectedChampionshipId, { [category]: checked })
-        .subscribe({ error: () => {} });
+        .subscribe({
+          error: () => {
+            this.notifSettings[category] = prev;
+            this.notificationService.showErrorMessage('Errore nel salvataggio della preferenza di notifica.');
+          }
+        });
     }
   }
 
@@ -254,6 +265,7 @@ export class SettingsComponent implements OnInit {
       error: (err) => {
         console.error('Error updating settings:', err);
         this.loading = false;
+        this.notificationService.showErrorMessage('Errore nel salvataggio delle impostazioni.');
       }
     });
   }

@@ -1,4 +1,5 @@
-import { Component, OnInit, inject } from '@angular/core';
+import { Component, OnInit, inject, DestroyRef } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { CommonModule } from '@angular/common';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { ThemeService } from '../../services/theme.service';
@@ -115,7 +116,7 @@ import { TrophyImageComponent } from '../trophies/trophy-image.component';
                    [ngClass]="shelfClass(tr.trophy_code)">
                 <app-trophy-image [code]="tr.trophy_code" size="64px" [glow]="tr.trophy_code === 'season_champion'" [alt]="tr.title || 'Coppa'"></app-trophy-image>
                 <div class="text-xs font-black mt-2 leading-tight">{{ trophyTitle(tr) }}</div>
-                <div class="text-[10px] font-bold opacity-60 mt-0.5">Stagione {{ tr.year || '2026' }}</div>
+                <div class="text-[10px] font-bold opacity-60 mt-0.5">Stagione {{ tr.year || currentYear }}</div>
                 <div *ngIf="tr.score != null" class="text-[10px] font-semibold text-amber-500 mt-0.5">{{ tr.score }} pt</div>
               </div>
             </div>
@@ -139,12 +140,12 @@ import { TrophyImageComponent } from '../trophies/trophy-image.component';
               <div class="flex items-center gap-2 min-w-0">
                 <i class="fa-solid fa-flag-checkered text-red-500 text-base"></i>
                 <div class="min-w-0">
-                  <h3 class="text-sm font-black uppercase tracking-wider m-0 truncate">Traguardi Gran Premi (Stagione {{ data.currentYear || 2026 }})</h3>
+                  <h3 class="text-sm font-black uppercase tracking-wider m-0 truncate">Traguardi Gran Premi (Stagione {{ data.currentYear || currentYear }})</h3>
                   <p class="text-[10.5px] opacity-60 m-0 mt-0.5">Obiettivi calcolati sulle gare del campionato in corso</p>
                 </div>
               </div>
               <span class="shrink-0 px-2.5 py-1 rounded-full text-[10px] font-black uppercase tracking-wider bg-red-500/15 text-red-500 border border-red-500/25">
-                Stagione 2026
+                Stagione {{ data.currentYear || currentYear }}
               </span>
             </div>
 
@@ -304,6 +305,8 @@ export class AchievementsComponent implements OnInit {
   private trophyService = inject(TrophyService);
   private navService = inject(NavigationService);
   private route = inject(ActivatedRoute);
+  private destroyRef = inject(DestroyRef);
+  readonly currentYear = new Date().getFullYear();
 
   data: Achievements | null = null;
   loading = true;
@@ -312,7 +315,7 @@ export class AchievementsComponent implements OnInit {
   activeBadgeTab: 'season' | 'career' = 'season';
 
   ngOnInit(): void {
-    this.route.paramMap.subscribe((params) => {
+    this.route.paramMap.pipe(takeUntilDestroyed(this.destroyRef)).subscribe((params) => {
       this.targetUserId = params.get('userId') || 'me';
       this.load();
     });
@@ -450,21 +453,29 @@ export class AchievementsComponent implements OnInit {
 
   badgeLevelClass(level: number): string {
     if (level === 3) return 'bg-amber-500/20 text-amber-500 border border-amber-500/30';
-    if (level === 2) return 'bg-zinc-400/20 text-zinc-300 border border-zinc-400/30';
+    if (level === 2) {
+      return this.theme.mode() === 'light'
+        ? 'bg-slate-200 text-slate-700 border border-slate-300'
+        : 'bg-zinc-400/20 text-zinc-300 border border-zinc-400/30';
+    }
     if (level === 1) return 'bg-orange-500/20 text-orange-400 border border-orange-500/30';
     return 'bg-zinc-500/10 text-zinc-500';
   }
 
   badgeIconClass(level: number): string {
     if (level === 3) return 'bg-amber-500/15 text-amber-500 border-amber-500/30';
-    if (level === 2) return 'bg-zinc-300/15 text-zinc-300 border-zinc-300/30';
+    if (level === 2) {
+      return this.theme.mode() === 'light'
+        ? 'bg-slate-200/80 text-slate-600 border-slate-300'
+        : 'bg-zinc-300/15 text-zinc-300 border-zinc-300/30';
+    }
     if (level === 1) return 'bg-orange-500/15 text-orange-400 border-orange-500/30';
     return 'bg-zinc-500/10 text-zinc-500 border-transparent';
   }
 
   badgeBarClass(level: number): string {
     if (level === 3) return 'bg-amber-400';
-    if (level === 2) return 'bg-zinc-300';
+    if (level === 2) return this.theme.mode() === 'light' ? 'bg-slate-500' : 'bg-zinc-300';
     if (level === 1) return 'bg-orange-400';
     return 'bg-zinc-500';
   }

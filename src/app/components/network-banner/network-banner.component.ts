@@ -10,7 +10,7 @@ import { NetworkStatusService } from '../../services/network-status.service';
     @if (!network.isOnline()) {
       <div class="network-bar network-bar--offline" role="alert" aria-live="assertive">
         <div class="network-content">
-          <i class="fa-solid fa-wifi-slash"></i>
+          <i class="fa-solid fa-plug-circle-xmark"></i>
           <span><strong>Sei offline:</strong> visualizzazione dati in cache locale.</span>
         </div>
       </div>

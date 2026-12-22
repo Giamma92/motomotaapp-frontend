@@ -195,9 +195,8 @@
                     <span>{{ race.race_id.name }}</span>
                     <span class="cancelled-pill" *ngIf="race.cancelled">Cancellata</span>
                     <span
-                      class="state-pill"
-                      *ngIf="!race.cancelled && race.id === featuredRace?.id"
-                      class="state-pill--next">
+                      class="state-pill state-pill--next"
+                      *ngIf="!race.cancelled && race.id === featuredRace?.id">
                       {{ getMobileRaceStateLabel(race) }}
                     </span>
                   </div>

@@ -15,6 +15,7 @@ import { TranslatePipe } from '../../pipes/translate.pipe';
 import { HttpService } from '../../services/http.service';
 import { NotificationServiceService } from '../../services/notification.service';
 import { NavigationService } from '../../services/navigation.service';
+import { forkJoin, finalize } from 'rxjs';
 
 interface TranslationKey {
   key: string;
@@ -85,7 +86,7 @@ interface TranslationValue {
                     <mat-option value="bets">Bets</mat-option>
                     <mat-option value="profile">Profile</mat-option>
                     <mat-option value="reset">Reset Password</mat-option>
-                    <mat-option value="reset">Admin</mat-option>
+                    <mat-option value="admin">Admin</mat-option>
                   </mat-select>
                 </mat-form-field>
               </div>
@@ -313,7 +314,7 @@ interface TranslationValue {
 
     @media (max-width: 768px) {
       .translation-container {
-        padding: var(--content-offset-top) 15px 15px;
+        padding: var(--content-offset-top) 15px calc(var(--app-bottom-nav-height, 68px) + env(safe-area-inset-bottom, 24px) + 24px);
       }
 
       .content {
@@ -371,7 +372,9 @@ export class TranslationComponent implements OnInit {
   }
 
   addTranslation(): void {
-    if (this.translationForm.invalid) return;
+    if (this.translationForm.invalid || this.loading) {
+      return;
+    }
 
     this.loading = true;
     const formValue = this.translationForm.value;
@@ -389,8 +392,7 @@ export class TranslationComponent implements OnInit {
       { key: formValue.key, language: 'it', value: formValue.italianValue }
     ];
 
-    let promises: Promise<any>[] = [];
-    translations.forEach(t => {
+    const requests = translations.map(t => {
       const payload = {
         code: t.language,
         namespace: keyData.namespace,
@@ -398,17 +400,25 @@ export class TranslationComponent implements OnInit {
         value: t.value,
         description: keyData.description
       };
-      promises.push(this.httpService.genericPut(`i18n/new`, payload).toPromise());
+      return this.httpService.genericPut(`i18n/new`, payload);
     });
 
-    Promise.all(promises).then(results => {
-      this.loading = false;
-      this.translationForm.reset({ namespace: keyData.namespace });
-      this.notificationService.showSuccess('translation.addSuccess');
-      this.loadRecentTranslations();
-      this.i18n.clearCache(); // Clear cache to force refresh
+    forkJoin(requests).pipe(
+      finalize(() => {
+        this.loading = false;
+      })
+    ).subscribe({
+      next: () => {
+        this.translationForm.reset({ namespace: keyData.namespace });
+        this.notificationService.showSuccess('translation.addSuccess');
+        this.loadRecentTranslations();
+        this.i18n.clearCache(); // Clear cache to force refresh
+      },
+      error: (err) => {
+        console.error('Failed to save translation:', err);
+        this.notificationService.showError('translation.addFail');
+      }
     });
-
   }
 
   clearCache(): void {
@@ -438,18 +448,14 @@ export class TranslationComponent implements OnInit {
   }
 
   private loadRecentTranslations(): void {
-    this.recentTranslations = [];
     this.i18n.fetchRecentTranslations().subscribe((translations: Translation[]) => {
-      translations.forEach((t: Translation) => {
-        const tKey: TranslationKey = {
-          key: t.i18n_keys.key,
-          namespace: t.i18n_keys.namespace,
-          description: t.i18n_keys.description,
-          languageName: t.language_id.name,
-          value: t.value
-        };
-        this.recentTranslations.push(tKey);
-      });
+      this.recentTranslations = (translations || []).map((t: Translation) => ({
+        key: t.i18n_keys.key,
+        namespace: t.i18n_keys.namespace,
+        description: t.i18n_keys.description,
+        languageName: t.language_id.name,
+        value: t.value
+      }));
     });
   }
 

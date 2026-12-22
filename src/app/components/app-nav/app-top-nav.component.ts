@@ -21,6 +21,8 @@ import { NotificationBellComponent } from '../notification-bell/notification-bel
         <div
           class="flex items-center gap-2 cursor-pointer select-none group shrink-0"
           (click)="onBrandClick()"
+          (keydown.enter)="onBrandClick()"
+          (keydown.space)="$event.preventDefault(); onBrandClick()"
           role="button"
           tabindex="0"
           aria-label="MotoMota Home">

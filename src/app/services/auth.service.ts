@@ -1,6 +1,6 @@
 import { Injectable, signal } from '@angular/core';
 import { HttpClient, HttpHeaders } from '@angular/common/http';
-import { Observable, of, tap, shareReplay } from 'rxjs';
+import { Observable, of, tap, shareReplay, catchError, throwError } from 'rxjs';
 import { jwtDecode, JwtPayload } from 'jwt-decode';
 import { environment } from '../../environments/environment';
 
@@ -34,7 +34,18 @@ export class AuthService {
   constructor(private http: HttpClient) {}
 
   login(username: string, password: string): Observable<LoginResponse> {
-    return this.http.post<LoginResponse>(`${this.apiUrl}/login`, { username, password });
+    return this.http.post<LoginResponse>(`${this.apiUrl}/login`, { username, password, encoding: 'plain' });
+  }
+
+  isAuthenticated(): boolean {
+    const token = this.getToken();
+    if (!token) return false;
+    try {
+      const decoded = jwtDecode<JwtPayload>(token);
+      return typeof decoded?.exp === 'number' && decoded.exp * 1000 > Date.now();
+    } catch {
+      return false;
+    }
   }
 
   // Store/retrieve the token and check authentication state.
@@ -67,6 +78,10 @@ export class AuthService {
       tap(user => {
         this.cachedUserInfo = user;
       }),
+      catchError(err => {
+        this.userInfo$ = undefined;
+        return throwError(() => err);
+      }),
       shareReplay(1)
     );
     return this.userInfo$;
@@ -82,6 +97,9 @@ export class AuthService {
 
   getAuthHeader() {
     const token = this.getToken();
+    if (!token) {
+      return new HttpHeaders();
+    }
     return new HttpHeaders({ 'Authorization': `Bearer ${token}` });
   }
 
@@ -118,9 +136,16 @@ export class AuthService {
     return roles?.includes('Admin') || false;
   }
 
-  resetPassword(newPasswordHash: string): Observable<any> {
+  resetPassword(newPassword: string, currentPassword?: string): Observable<any> {
     const headers = this.getAuthHeader();
-    return this.http.put(`${this.apiUrl}/user/password`, { password: newPasswordHash }, { headers });
+    const payload: { password: string; currentPassword?: string; encoding: string } = {
+      password: newPassword,
+      encoding: 'plain'
+    };
+    if (currentPassword !== undefined) {
+      payload.currentPassword = currentPassword;
+    }
+    return this.http.put(`${this.apiUrl}/user/password`, payload, { headers });
   }
 
   refreshToken(): Observable<{ token: string }> {

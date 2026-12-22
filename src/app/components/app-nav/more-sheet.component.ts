@@ -1,4 +1,5 @@
-import { Component, EventEmitter, Input, Output, OnInit, OnChanges, OnDestroy, SimpleChanges, inject } from '@angular/core';
+import { Component, EventEmitter, Input, Output, OnInit, OnChanges, OnDestroy, SimpleChanges, DestroyRef, HostListener, inject } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { CommonModule } from '@angular/common';
 import { Router, RouterLink, RouterLinkActive } from '@angular/router';
 import { AuthService, UserInfo } from '../../services/auth.service';
@@ -20,13 +21,13 @@ import { Subscription } from 'rxjs';
     @if (isOpen) {
       <!-- Backdrop sfocato -->
       <div
-        class="sheet-backdrop fixed inset-0 z-[60] bg-black/60 backdrop-blur-xs transition-opacity duration-200"
+        class="sheet-backdrop fixed inset-0 z-[1100] bg-black/60 backdrop-blur-xs transition-opacity duration-200"
         (click)="onClose()"
         aria-hidden="true">
       </div>
 
       <!-- Container: mobile in basso (bottom-sheet), desktop centrato (modal dialog) -->
-      <div class="fixed inset-0 z-[70] pointer-events-none flex flex-col justify-end md:justify-center md:items-center p-0 md:p-6">
+      <div class="fixed inset-0 z-[1110] pointer-events-none flex flex-col justify-end md:justify-center md:items-center p-0 md:p-6">
         <div
           class="sheet-modal pointer-events-auto w-full max-w-lg md:max-w-md rounded-t-[32px] md:rounded-[32px] p-5 pb-[max(2rem,env(safe-area-inset-bottom,2rem))] md:p-6 md:pb-6 max-h-[88vh] md:max-h-[84vh] overflow-y-auto font-sans select-none"
         [style.transform]="dragTranslateY > 0 ? 'translateY(' + dragTranslateY + 'px)' : ''"
@@ -77,7 +78,7 @@ import { Subscription } from 'rxjs';
                 <span class="text-[10px] font-extrabold uppercase tracking-wider text-red-500">
                   {{ isAdmin ? 'Admin & Fanta-Manager' : 'Fanta-Manager' }}
                 </span>
-                <span class="text-[10px] text-zinc-400">• MotoGP 2026</span>
+                <span class="text-[10px] text-zinc-400">• MotoGP {{ champConfig?.championship_id?.year || currentYear }}</span>
               </div>
             </div>
           </a>
@@ -115,7 +116,8 @@ import { Subscription } from 'rxjs';
               </div>
             </div>
           </div>
-          <span class="sheet-renew-btn" style="border-color: rgba(255, 255, 255, 0.15); color: inherit; background: rgba(255, 255, 255, 0.08);">
+          <span class="sheet-renew-btn"
+                [ngClass]="theme.mode() === 'light' ? 'border-black/15 bg-zinc-200/80 text-zinc-900' : 'border-white/15 bg-white/10 text-inherit'">
             {{ showingNotifications ? 'Chiudi' : 'Apri' }}
           </span>
         </div>
@@ -678,7 +680,16 @@ export class MoreSheetComponent implements OnInit, OnChanges, OnDestroy {
   canLineup = false;
   canSprint = false;
   canRace = false;
+  private destroyRef = inject(DestroyRef);
+  readonly currentYear = new Date().getFullYear();
   loadingRace = false;
+
+  @HostListener('document:keydown.escape')
+  onEscapeKey(): void {
+    if (this.isOpen) {
+      this.onClose();
+    }
+  }
 
   ngOnInit(): void {
     this.startSessionTimer();
@@ -689,9 +700,10 @@ export class MoreSheetComponent implements OnInit, OnChanges, OnDestroy {
       error: () => {}
     });
 
-    this.championshipService.getChampIdObs().subscribe(id => {
-      if (id > 0) {
+    this.championshipService.getChampIdObs().pipe(takeUntilDestroyed(this.destroyRef)).subscribe(id => {
+      if (id > 0 && id !== this.champId) {
         this.champId = id;
+        this.champConfig = undefined;
         this.refreshNextRace();
       }
     });

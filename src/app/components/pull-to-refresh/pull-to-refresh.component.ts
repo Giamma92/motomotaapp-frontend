@@ -1,4 +1,4 @@
-import { Component, EventEmitter, HostListener, Input, Output, inject, OnChanges, SimpleChanges, ChangeDetectorRef } from '@angular/core';
+import { Component, EventEmitter, HostListener, Input, Output, inject, OnChanges, OnDestroy, SimpleChanges, ChangeDetectorRef } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { HapticService } from '../../services/haptic.service';
 
@@ -115,7 +115,7 @@ import { HapticService } from '../../services/haptic.service';
     }
   `]
 })
-export class PullToRefreshComponent implements OnChanges {
+export class PullToRefreshComponent implements OnChanges, OnDestroy {
   private haptic = inject(HapticService);
   private cdr = inject(ChangeDetectorRef);
 
@@ -126,10 +126,15 @@ export class PullToRefreshComponent implements OnChanges {
   pullDistance = 0;
 
   private isTouching = false;
+  private didTriggerPull = false;
   private touchStartY = 0;
   private lastTensionStep = 0;
   private hasSnapped = false;
   private fallbackTimeout?: any;
+
+  ngOnDestroy(): void {
+    clearTimeout(this.fallbackTimeout);
+  }
 
   get tensionPercent(): number {
     return Math.min(100, Math.round((this.pullDistance / this.threshold) * 100));
@@ -148,6 +153,10 @@ export class PullToRefreshComponent implements OnChanges {
 
   @HostListener('window:touchstart', ['$event'])
   onTouchStart(e: TouchEvent): void {
+    const target = e.target as HTMLElement | null;
+    if (target?.closest('.sheet-modal, .mat-mdc-dialog-container, [role="dialog"], .rider-grid, .table-container')) {
+      return;
+    }
     if (typeof window !== 'undefined' && window.scrollY <= 0 && !this.isRefreshing) {
       this.touchStartY = e.touches[0].clientY;
       this.isTouching = true;
@@ -186,6 +195,16 @@ export class PullToRefreshComponent implements OnChanges {
     }
   }
 
+  @HostListener('window:touchcancel')
+  onTouchCancel(): void {
+    if (!this.isTouching) return;
+    this.isTouching = false;
+    this.pullDistance = 0;
+    this.hasSnapped = false;
+    this.lastTensionStep = 0;
+    this.cdr.markForCheck();
+  }
+
   @HostListener('window:touchend')
   onTouchEnd(): void {
     if (!this.isTouching) return;
@@ -193,6 +212,7 @@ export class PullToRefreshComponent implements OnChanges {
 
     if (this.pullDistance >= this.threshold && !this.isRefreshing) {
       this.isRefreshing = true;
+      this.didTriggerPull = true;
       this.pullDistance = 50;
       this.cdr.markForCheck();
       this.refresh.emit(() => this.complete());
@@ -216,7 +236,10 @@ export class PullToRefreshComponent implements OnChanges {
     this.pullDistance = 0;
     this.hasSnapped = false;
     this.lastTensionStep = 0;
-    this.haptic.success();
+    if (this.didTriggerPull) {
+      this.didTriggerPull = false;
+      this.haptic.success();
+    }
     this.cdr.markForCheck();
   }
 }

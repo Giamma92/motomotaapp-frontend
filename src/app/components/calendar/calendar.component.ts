@@ -1,4 +1,5 @@
-import { Component, OnInit, OnDestroy, ChangeDetectionStrategy, ChangeDetectorRef } from '@angular/core';
+import { Component, OnInit, OnDestroy, ChangeDetectionStrategy, ChangeDetectorRef, DestroyRef, inject } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { CommonModule } from '@angular/common';
 import { Router } from '@angular/router';
 import { MatButtonModule } from '@angular/material/button';
@@ -55,8 +56,17 @@ export class CalendarComponent implements OnInit, OnDestroy {
     private cdr: ChangeDetectorRef
   ) {}
 
+  private destroyRef = inject(DestroyRef);
+
   reload(done?: () => void): void {
     if (this.championshipId <= 0) { done?.(); return; }
+    let pending = 2;
+    const markDone = () => {
+      pending--;
+      if (pending <= 0) {
+        done?.();
+      }
+    };
     this.dashboardService.getCalendar(this.championshipId).subscribe({
       next: (data: CalendarRace[]) => {
         this.calendar = data ?? [];
@@ -64,14 +74,23 @@ export class CalendarComponent implements OnInit, OnDestroy {
         this.rebuildRaceStatusCache();
         this.startCountdown();
         this.cdr.markForCheck();
-        done?.();
+        markDone();
       },
-      error: () => done?.()
+      error: () => markDone()
+    });
+    this.dashboardService.getRaceDetails(this.championshipId).subscribe({
+      next: (data: RaceDetails) => {
+        this.raceDetails = data;
+        this.rebuildRaceStatusCache();
+        this.cdr.markForCheck();
+        markDone();
+      },
+      error: () => markDone()
     });
   }
 
   ngOnInit(): void {
-    this.championshipService.getChampIdObs().subscribe((champId: number) => {
+    this.championshipService.getChampIdObs().pipe(takeUntilDestroyed(this.destroyRef)).subscribe((champId: number) => {
       if (champId == 0) return;
       this.championshipId = champId;
       this.dashboardService.getCalendar(champId).subscribe({
@@ -134,11 +153,12 @@ export class CalendarComponent implements OnInit, OnDestroy {
     }
 
     const now = new Date();
+    const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate());
     const nextRaceIndex = this.calendar.findIndex(race =>
       (() => {
         if (race.cancelled) return false;
         const eventDate = DateUtils.parseLocalYyyyMmDd(race.event_date);
-        return eventDate ? eventDate >= now : false;
+        return eventDate ? eventDate >= startOfToday : false;
       })()
     );
 
@@ -150,10 +170,10 @@ export class CalendarComponent implements OnInit, OnDestroy {
     return this.calendar[this.currentRaceIndex] ?? this.calendar[0] ?? null;
   }
 
-  /** Races already held (races before the next upcoming one). */
+  /** Races already held (past non-cancelled races, showing N/N when season finishes). */
   get completedCount(): number {
     if (!this.calendar.length) return 0;
-    return Math.min(this.currentRaceIndex, this.calendar.length);
+    return this.calendar.filter(r => !r.cancelled && this.isRaceInPast(r)).length;
   }
 
   get seasonProgressPct(): number {
@@ -361,8 +381,8 @@ isAdmin() {
     const eventDate = DateUtils.parseLocalYyyyMmDd(race.event_date);
     if (!eventDate) return false;
     const today = new Date();
-    const endOfToday = new Date(today.getFullYear(), today.getMonth(), today.getDate(), 23, 59, 59, 999);
-    return eventDate < endOfToday;
+    const startOfToday = new Date(today.getFullYear(), today.getMonth(), today.getDate());
+    return eventDate < startOfToday;
   }
 
   private extractCalendarId(value: any): number | null {

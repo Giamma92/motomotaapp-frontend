@@ -1,5 +1,6 @@
 // src/app/race-detail/race-detail.component.ts
-import { Component, OnInit, HostListener, ViewEncapsulation, ChangeDetectionStrategy, ChangeDetectorRef } from '@angular/core';
+import { Component, OnInit, OnDestroy, HostListener, ViewEncapsulation, ChangeDetectionStrategy, ChangeDetectorRef, DestroyRef, inject } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router } from '@angular/router';
 import { CommonModule } from '@angular/common';
 import { MatCardModule } from '@angular/material/card';
@@ -146,28 +147,41 @@ export interface ParticipantCard {
             </div>
 
             <div class="page-race-hero-main relative z-10">
-              <div class="race-kicker">{{ 'raceDetail.info.raceName' | t }}</div>
-              <span class="cancelled-race-banner" *ngIf="calendarRace.cancelled">
-                <i class="fa-solid fa-ban"></i>
-                Gara cancellata
-              </span>
-              <h2 class="race-title">{{ raceName || ('common.na' | t) }}</h2>
-              <div class="race-date-row">
-                <i class="fa-solid fa-calendar-day"></i>
-                <span>{{ formatRaceDate(calendarRace.event_date) }}</span>
+              <div
+                class="hero-header-copy"
+                [class.has-circuit]="!!assetService.getCircuitLayoutUrl(calendarRace.race_id.country, calendarRace.race_id.name)">
+                <div class="race-kicker">{{ 'raceDetail.info.raceName' | t }}</div>
+                <span class="cancelled-race-banner" *ngIf="calendarRace.cancelled">
+                  <i class="fa-solid fa-ban"></i>
+                  Gara cancellata
+                </span>
+                <h2 class="race-title">{{ raceName || ('common.na' | t) }}</h2>
+                <div class="race-date-row">
+                  <i class="fa-solid fa-calendar-day"></i>
+                  <span>{{ formatRaceDate(calendarRace.event_date) }}</span>
+                </div>
               </div>
               <div class="page-race-hero-meta">
                 <span class="hero-meta-pill">
-                  <i class="fa-solid fa-stopwatch"></i>
-                  {{ 'raceDetail.info.qualiTime' | t }} {{ calendarRace.qualifications_time ? (calendarRace.qualifications_time | timeFormat) : '—' }}
+                  <span class="meta-pill-label">
+                    <i class="fa-solid fa-stopwatch"></i>
+                    <span>{{ 'raceDetail.info.qualiTime' | t }}</span>
+                  </span>
+                  <strong class="meta-pill-time">{{ calendarRace.qualifications_time ? (calendarRace.qualifications_time | timeFormat) : '—' }}</strong>
                 </span>
                 <span class="hero-meta-pill">
-                  <i class="fa-solid fa-flag-checkered"></i>
-                  {{ 'raceDetail.info.sprintTime' | t }} {{ calendarRace.sprint_time ? (calendarRace.sprint_time | timeFormat) : '—' }}
+                  <span class="meta-pill-label">
+                    <i class="fa-solid fa-flag-checkered"></i>
+                    <span>{{ 'raceDetail.info.sprintTime' | t }}</span>
+                  </span>
+                  <strong class="meta-pill-time">{{ calendarRace.sprint_time ? (calendarRace.sprint_time | timeFormat) : '—' }}</strong>
                 </span>
                 <span class="hero-meta-pill hero-meta-pill-primary">
-                  <i class="fa-solid fa-motorcycle"></i>
-                  {{ 'raceDetail.info.raceTime' | t }} {{ calendarRace.event_time ? (calendarRace.event_time | timeFormat) : '—' }}
+                  <span class="meta-pill-label">
+                    <i class="fa-solid fa-motorcycle"></i>
+                    <span>{{ 'raceDetail.info.raceTime' | t }}</span>
+                  </span>
+                  <strong class="meta-pill-time">{{ calendarRace.event_time ? (calendarRace.event_time | timeFormat) : '—' }}</strong>
                 </span>
               </div>
 
@@ -654,12 +668,14 @@ export interface ParticipantCard {
                     <div class="col-content" *ngIf="card.lineup; else matrixLineupEmpty">
                       <div class="matrix-rider-pill">
                         <span class="matrix-tag-prefix">Q</span>
-                        <span class="matrix-rider-name truncate">{{ card.qualifyingRiderName || getRiderDisplay(card.lineup.qualifying_rider_id) }}</span>
+                        <span class="matrix-rider-num" *ngIf="card.qualifyingRiderNumber">#{{ card.qualifyingRiderNumber }}</span>
+                        <span class="matrix-rider-name truncate">{{ card.qualifyingRiderName || displayRiderName(card.lineup.qualifying_rider_id) }}</span>
                         <span class="matrix-rider-pts" *ngIf="card.qualifyingScore !== null && card.qualifyingScore !== undefined">({{ formatSignedPoints(card.qualifyingScore) }})</span>
                       </div>
                       <div class="matrix-rider-pill">
                         <span class="matrix-tag-prefix">R</span>
-                        <span class="matrix-rider-name truncate">{{ card.raceRiderName || getRiderDisplay(card.lineup.race_rider_id) }}</span>
+                        <span class="matrix-rider-num" *ngIf="card.raceRiderNumber">#{{ card.raceRiderNumber }}</span>
+                        <span class="matrix-rider-name truncate">{{ card.raceRiderName || displayRiderName(card.lineup.race_rider_id) }}</span>
                         <span class="matrix-rider-pts" *ngIf="card.raceScore !== null && card.raceScore !== undefined">({{ formatSignedPoints(card.raceScore) }})</span>
                       </div>
                       <div class="auto-note" *ngIf="card.lineup.automatically_inserted">
@@ -681,12 +697,15 @@ export interface ParticipantCard {
                     <div class="col-content" *ngIf="showSprintBet; else matrixSprintLocked">
                       <div class="matrix-bet-cell" *ngIf="card.sprintBet; else matrixSprintEmpty">
                         <div class="matrix-bet-pick">
+                          <span class="matrix-rider-num" *ngIf="card.sprintBetRiderNumber">#{{ card.sprintBetRiderNumber }}</span>
                           <strong class="truncate">{{ card.sprintBetRiderName || displayRiderName(card.sprintBet.rider_id) }}</strong>
-                          <span class="bet-pos-mini">{{ getPositionDisplay(card.sprintBet.position) }}</span>
                         </div>
-                        <div class="matrix-bet-result" [ngClass]="getOutcomeTagClass(card.sprintBet)">
-                          <i [class]="getBetStatusIcon(card.sprintBet)"></i>
-                          <span>{{ getBetDeltaLabel(card.sprintBet) }}</span>
+                        <div class="matrix-bet-meta-row">
+                          <span class="bet-pos-mini">{{ getPositionDisplay(card.sprintBet.position) }}</span>
+                          <div class="matrix-bet-result" [ngClass]="getOutcomeTagClass(card.sprintBet)">
+                            <i [class]="getBetStatusIcon(card.sprintBet)"></i>
+                            <span>{{ getBetDeltaLabel(card.sprintBet) }}</span>
+                          </div>
                         </div>
                       </div>
                       <ng-template #matrixSprintEmpty>
@@ -708,12 +727,15 @@ export interface ParticipantCard {
                     <div class="col-content" *ngIf="showRaceBet; else matrixRaceLocked">
                       <div class="matrix-bet-cell" *ngIf="card.raceBet; else matrixRaceEmpty">
                         <div class="matrix-bet-pick">
+                          <span class="matrix-rider-num" *ngIf="card.raceBetRiderNumber">#{{ card.raceBetRiderNumber }}</span>
                           <strong class="truncate">{{ card.raceBetRiderName || displayRiderName(card.raceBet.rider_id) }}</strong>
-                          <span class="bet-pos-mini">{{ getPositionDisplay(card.raceBet.position) }}</span>
                         </div>
-                        <div class="matrix-bet-result" [ngClass]="getOutcomeTagClass(card.raceBet)">
-                          <i [class]="getBetStatusIcon(card.raceBet)"></i>
-                          <span>{{ getBetDeltaLabel(card.raceBet) }}</span>
+                        <div class="matrix-bet-meta-row">
+                          <span class="bet-pos-mini">{{ getPositionDisplay(card.raceBet.position) }}</span>
+                          <div class="matrix-bet-result" [ngClass]="getOutcomeTagClass(card.raceBet)">
+                            <i [class]="getBetStatusIcon(card.raceBet)"></i>
+                            <span>{{ getBetDeltaLabel(card.raceBet) }}</span>
+                          </div>
                         </div>
                       </div>
                       <ng-template #matrixRaceEmpty>
@@ -778,11 +800,17 @@ export interface ParticipantCard {
                       <div class="rider-line-pair">
                         <div class="rider-pill-item">
                           <span class="pill-kicker">Qualifica</span>
-                          <span class="pill-value truncate">{{ card.qualifyingRiderName || getRiderDisplay(card.lineup.qualifying_rider_id) }}</span>
+                          <span class="pill-value truncate">
+                            <span class="pill-rider-num" *ngIf="card.qualifyingRiderNumber">#{{ card.qualifyingRiderNumber }}</span>
+                            {{ card.qualifyingRiderName || displayRiderName(card.lineup.qualifying_rider_id) }}
+                          </span>
                         </div>
                         <div class="rider-pill-item">
                           <span class="pill-kicker">Gara</span>
-                          <span class="pill-value truncate">{{ card.raceRiderName || getRiderDisplay(card.lineup.race_rider_id) }}</span>
+                          <span class="pill-value truncate">
+                            <span class="pill-rider-num" *ngIf="card.raceRiderNumber">#{{ card.raceRiderNumber }}</span>
+                            {{ card.raceRiderName || displayRiderName(card.lineup.race_rider_id) }}
+                          </span>
                         </div>
                       </div>
                       <div class="auto-inserted-note" *ngIf="card.lineup.automatically_inserted">
@@ -802,9 +830,10 @@ export interface ParticipantCard {
                     <div class="section-block-content" *ngIf="showSprintBet; else sprintHidden">
                       <div class="bet-info-row" *ngIf="card.sprintBet; else sprintMissing">
                         <div class="bet-pick-main">
-                          <span class="bet-rider truncate">
+                          <span class="bet-rider">
                             <mat-icon>sports_motorsports</mat-icon>
-                            {{ card.sprintBetRiderName || displayRiderName(card.sprintBet.rider_id) }}
+                            <span class="bet-rider-num" *ngIf="card.sprintBetRiderNumber">#{{ card.sprintBetRiderNumber }}</span>
+                            <span class="bet-rider-text truncate">{{ card.sprintBetRiderName || displayRiderName(card.sprintBet.rider_id) }}</span>
                           </span>
                           <span class="bet-pos-badge">{{ getPositionDisplay(card.sprintBet.position) }}</span>
                           <span class="bet-stake-pill">{{ card.sprintBet.points }} pt</span>
@@ -831,9 +860,10 @@ export interface ParticipantCard {
                     <div class="section-block-content" *ngIf="showRaceBet; else raceHidden">
                       <div class="bet-info-row" *ngIf="card.raceBet; else raceMissing">
                         <div class="bet-pick-main">
-                          <span class="bet-rider truncate">
+                          <span class="bet-rider">
                             <mat-icon>sports_motorsports</mat-icon>
-                            {{ card.raceBetRiderName || displayRiderName(card.raceBet.rider_id) }}
+                            <span class="bet-rider-num" *ngIf="card.raceBetRiderNumber">#{{ card.raceBetRiderNumber }}</span>
+                            <span class="bet-rider-text truncate">{{ card.raceBetRiderName || displayRiderName(card.raceBet.rider_id) }}</span>
                           </span>
                           <span class="bet-pos-badge">{{ getPositionDisplay(card.raceBet.position) }}</span>
                           <span class="bet-stake-pill">{{ card.raceBet.points }} pt</span>
@@ -922,12 +952,12 @@ export interface ParticipantCard {
                 <div class="podium-rider-photo">
                   <img
                     [src]="assetService.getRiderPhotoUrl(res.rider_id.number, res.rider_id.first_name + ' ' + res.rider_id.last_name)"
-                    [alt]="getRiderDisplay(res.rider_id)"
+                    [alt]="displayRiderName(res.rider_id)"
                     (error)="assetService.handleImageError($event)">
                 </div>
                 <div class="podium-rider-info">
                   <span class="podium-number">#{{ res.rider_id.number }}</span>
-                  <strong class="podium-name">{{ getRiderDisplay(res.rider_id) }}</strong>
+                  <strong class="podium-name">{{ displayRiderName(res.rider_id) }}</strong>
                   <span class="podium-team" *ngIf="getRiderTeamName(res.rider_id)">{{ getRiderTeamName(res.rider_id) }}</span>
                 </div>
                 <div class="podium-points-badge" *ngIf="motogpSessionFilter === 'race' && res.race_points !== null && res.race_points !== undefined">
@@ -956,10 +986,10 @@ export interface ParticipantCard {
                 <div
                   class="class-row"
                   *ngFor="let res of sortedMotoGPResults; trackBy: trackByMotoGPResult"
-                  [class.is-podium]="(res.race_position ?? 99) <= 3">
+                  [class.is-podium]="(getMotoGPRowPosition(res) ?? 99) <= 3">
                   <div class="class-col col-pos">
-                    <span class="pos-badge" [class.pos-p1]="res.race_position === 1" [class.pos-p2]="res.race_position === 2" [class.pos-p3]="res.race_position === 3">
-                      {{ res.race_position ? 'P' + res.race_position : '—' }}
+                    <span class="pos-badge" [class.pos-p1]="getMotoGPRowPosition(res) === 1" [class.pos-p2]="getMotoGPRowPosition(res) === 2" [class.pos-p3]="getMotoGPRowPosition(res) === 3">
+                      {{ getMotoGPRowPosition(res) ? 'P' + getMotoGPRowPosition(res) : '—' }}
                     </span>
                   </div>
 
@@ -967,12 +997,12 @@ export interface ParticipantCard {
                     <div class="class-rider-thumb">
                       <img
                         [src]="assetService.getRiderPhotoUrl(res.rider_id.number, res.rider_id.first_name + ' ' + res.rider_id.last_name)"
-                        [alt]="getRiderDisplay(res.rider_id)"
+                        [alt]="displayRiderName(res.rider_id)"
                         (error)="assetService.handleImageError($event)">
                     </div>
                     <div class="class-rider-meta truncate">
                       <span class="rider-full-name truncate">
-                        <strong class="rider-num">#{{ res.rider_id.number }}</strong> {{ getRiderDisplay(res.rider_id) }}
+                        <strong class="rider-num">#{{ res.rider_id.number }}</strong> {{ displayRiderName(res.rider_id) }}
                       </span>
                       <span class="rider-team-name truncate" *ngIf="getRiderTeamName(res.rider_id)">
                         {{ getRiderTeamName(res.rider_id) }}
@@ -984,8 +1014,8 @@ export interface ParticipantCard {
                     <span class="session-val">
                       {{ res.qualifying_position ? 'P' + res.qualifying_position : '—' }}
                     </span>
-                    <span class="session-scoring-sub" *ngIf="res.qualifying_scoring_position">
-                      Scoring P{{ res.qualifying_scoring_position }}
+                    <span class="session-scoring-sub" *ngIf="res.qualifying_scoring_position && res.qualifying_scoring_position !== res.qualifying_position">
+                      Griglia P{{ res.qualifying_scoring_position }}
                     </span>
                   </div>
 
@@ -1095,11 +1125,22 @@ export class RaceDetailComponent implements OnInit {
   private checkScreen() { this.isMobile = window.innerWidth <= 820; }
 
   @HostListener('window:scroll') onWindowScroll() {
-    this.showScrollTop = window.scrollY > 480;
-    this.cdr.markForCheck();
+    const nextShow = window.scrollY > 480;
+    if (nextShow !== this.showScrollTop) {
+      this.showScrollTop = nextShow;
+      this.cdr.markForCheck();
+    }
   }
 
+  private destroyRef = inject(DestroyRef);
   private currentChampId = 0;
+
+  ngOnDestroy(): void {
+    if (this.resizeTimer) {
+      clearTimeout(this.resizeTimer);
+      this.resizeTimer = null;
+    }
+  }
 
   reload(done?: () => void): void {
     if (!this.currentChampId || !this.raceId) { done?.(); return; }
@@ -1118,12 +1159,23 @@ export class RaceDetailComponent implements OnInit {
   }
 
   ngOnInit(): void {
-    this.raceId = this.route.snapshot.paramMap.get('id');
     const requestedTab = this.route.snapshot.queryParamMap.get('tab') as any;
     if (['hub', 'participants', 'motogp', 'admin'].includes(requestedTab)) {
       this.activeTab = requestedTab;
     }
-    this.championshipService.getChampIdObs().subscribe((champId: number) => {
+    this.route.paramMap.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(params => {
+      const nextRaceId = params.get('id');
+      if (nextRaceId && nextRaceId !== this.raceId) {
+        this.raceId = nextRaceId;
+        if (this.currentChampId > 0) {
+          this.loading = true;
+          this.reload();
+        }
+      } else {
+        this.raceId = nextRaceId;
+      }
+    });
+    this.championshipService.getChampIdObs().pipe(takeUntilDestroyed(this.destroyRef)).subscribe((champId: number) => {
       this.currentChampId = champId;
       if (!champId || !this.raceId) { this.loading = false; this.cdr.markForCheck(); return; }
 
@@ -1283,9 +1335,21 @@ export class RaceDetailComponent implements OnInit {
     return this.bets.find(bet => bet?.user_id?.id === userId) ?? null;
   }
 
+  get mySprintBets(): BetResult[] {
+    const userId = this.authService.getUserId();
+    return this.sprints.filter(bet => bet?.user_id?.id === userId);
+  }
+
+  get myRaceBets(): BetResult[] {
+    const userId = this.authService.getUserId();
+    return this.bets.filter(bet => bet?.user_id?.id === userId);
+  }
+
   get myTotalDelta(): number | null {
-    const sDelta = this.getBetDelta(this.mySprintBet);
-    const rDelta = this.getBetDelta(this.myRaceBet);
+    const sDeltas = this.mySprintBets.map(b => this.getBetDelta(b)).filter((d): d is number => d !== null);
+    const rDeltas = this.myRaceBets.map(b => this.getBetDelta(b)).filter((d): d is number => d !== null);
+    const sDelta = sDeltas.length ? sDeltas.reduce((sum, d) => sum + d, 0) : null;
+    const rDelta = rDeltas.length ? rDeltas.reduce((sum, d) => sum + d, 0) : null;
     const lScore = this.getLineupTotalScore();
 
     if (sDelta === null && rDelta === null && lScore === null) return null;
@@ -1378,13 +1442,17 @@ export class RaceDetailComponent implements OnInit {
 
     const cards: ParticipantCard[] = Array.from(userMap.values()).map(u => {
       const lineup = this.lineups.find(l => (l?.user_id?.id ?? l?.user_id?.email) === u.id) ?? null;
-      const sprintBet = this.sprints.find(s => (s?.user_id?.id ?? s?.user_id?.email) === u.id) ?? null;
-      const raceBet = this.bets.find(b => (b?.user_id?.id ?? b?.user_id?.email) === u.id) ?? null;
+      const userSprintBets = this.sprints.filter(s => (s?.user_id?.id ?? s?.user_id?.email) === u.id);
+      const userRaceBets = this.bets.filter(b => (b?.user_id?.id ?? b?.user_id?.email) === u.id);
+      const sprintBet = userSprintBets[0] ?? null;
+      const raceBet = userRaceBets[0] ?? null;
 
       const completedCount = [lineup, sprintBet, raceBet].filter(Boolean).length;
 
-      const sDelta = this.getBetDelta(sprintBet);
-      const rDelta = this.getBetDelta(raceBet);
+      const sDeltas = userSprintBets.map(b => this.getBetDelta(b)).filter((d): d is number => d !== null);
+      const rDeltas = userRaceBets.map(b => this.getBetDelta(b)).filter((d): d is number => d !== null);
+      const sDelta = sDeltas.length ? sDeltas.reduce((sum, d) => sum + d, 0) : null;
+      const rDelta = rDeltas.length ? rDeltas.reduce((sum, d) => sum + d, 0) : null;
       const lineupScore = this.getParticipantLineupTotalScore(lineup);
 
       let totalPointsDelta: number | null = null;
@@ -2008,6 +2076,16 @@ export class RaceDetailComponent implements OnInit {
       acc[result.id] = result.qualifying_scoring_position ?? result.qualifying_position ?? null;
       return acc;
     }, {} as Record<number, number | null>);
+  }
+
+  getMotoGPRowPosition(res: MotoGPStoredResult): number | null {
+    if (this.motogpSessionFilter === 'sprint') {
+      return res.sprint_position ?? null;
+    }
+    if (this.motogpSessionFilter === 'qualifying') {
+      return res.qualifying_scoring_position ?? res.qualifying_position ?? null;
+    }
+    return res.race_position ?? null;
   }
 
   trackByUser = (_: number, item: { user_id: any }) => item?.user_id?.id ?? item?.user_id?.email ?? _;

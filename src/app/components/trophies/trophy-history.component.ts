@@ -92,7 +92,7 @@ import { TrophyImageComponent } from './trophy-image.component';
                    [style.width.%]="cur.racesTotal ? (cur.racesCompleted / cur.racesTotal) * 100 : 0"></div>
             </div>
             <div class="mt-4 grid grid-cols-3 gap-2 items-end">
-              <ng-container *ngFor="let slot of podiumSlots(cur.podium)">
+              <ng-container *ngFor="let slot of podiumSlots(cur.podium); trackBy: trackByIndex">
                 <a *ngIf="slot" [routerLink]="['/achievements', slot.user.id]"
                    class="podium-step no-underline flex flex-col items-center text-center rounded-2xl border px-2 pt-3 pb-2"
                    [ngClass]="stepClass(slot.position)">
@@ -156,7 +156,7 @@ import { TrophyImageComponent } from './trophy-image.component';
 
               <!-- Podio con coppe -->
               <div class="grid grid-cols-3 gap-2 items-end px-4 pt-3">
-                <ng-container *ngFor="let slot of podiumSlots(season.podium)">
+                <ng-container *ngFor="let slot of podiumSlots(season.podium); trackBy: trackByIndex">
                   <a *ngIf="slot" [routerLink]="['/achievements', slot.user.id]" class="flex flex-col items-center text-center no-underline"
                      [ngClass]="light() ? 'text-zinc-900' : 'text-white'">
                     <app-trophy-image [code]="code(slot.position)" [size]="slot.position === 1 ? '64px' : '46px'"
@@ -263,12 +263,22 @@ export class TrophyHistoryComponent implements OnInit {
     return this.theme.mode() === 'light';
   }
 
-  /** Returns podium ordered 2nd - 1st - 3rd for the classic podium layout. */
+  private podiumCache = new WeakMap<PodiumEntry[], (PodiumEntry | null)[]>();
+
+  trackByIndex(index: number): number {
+    return index;
+  }
+
+  /** Returns podium ordered 2nd - 1st - 3rd for the classic podium layout (cached per array ref). */
   podiumSlots(podium: PodiumEntry[]): (PodiumEntry | null)[] {
+    const cached = this.podiumCache.get(podium);
+    if (cached) return cached;
     const first = podium.find((p) => p.position === 1) || null;
     const second = podium.find((p) => p.position === 2) || null;
     const third = podium.find((p) => p.position === 3) || null;
-    return [second, first, third];
+    const slots: (PodiumEntry | null)[] = [second, first, third];
+    this.podiumCache.set(podium, slots);
+    return slots;
   }
 
   code(position: number) {

@@ -1,4 +1,5 @@
-import { Component, OnInit, ViewEncapsulation } from '@angular/core';
+import { Component, OnInit, ViewEncapsulation, DestroyRef, inject } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { CommonModule } from '@angular/common';
 import { ActivatedRoute, Router } from '@angular/router';
 import { MatCardModule } from '@angular/material/card';
@@ -13,6 +14,7 @@ import { NotificationServiceService } from '../../services/notification.service'
 import { I18nService } from '../../services/i18n.service';
 import { NavigationService } from '../../services/navigation.service';
 import { MotoGPAssetService } from '../../services/motogp-asset.service';
+import { ThemeService } from '../../services/theme.service';
 import { PullToRefreshComponent } from '../pull-to-refresh/pull-to-refresh.component';
 import { trigger, transition, style, animate, query, stagger } from '@angular/animations';
 
@@ -116,7 +118,7 @@ interface StatTile {
       </header>
 
       <main class="main-content">
-        <app-pull-to-refresh [isRefreshing]="loading" (refresh)="loadResults()"></app-pull-to-refresh>
+        <app-pull-to-refresh [isRefreshing]="loading" (refresh)="reload($event)"></app-pull-to-refresh>
         <!-- ═══════════ MotoGP Results Skeleton ═══════════ -->
         <div *ngIf="loading" class="results-container w-full space-y-4" aria-hidden="true">
           <div class="sk-racing-card p-6 rounded-3xl" style="height: 160px;">
@@ -177,7 +179,7 @@ interface StatTile {
           <section class="results-hero relative overflow-hidden">
             <!-- Ambient Circuit Track Layout Watermark -->
             <div
-              *ngIf="raceInfo && assetService.getCircuitLayoutUrl(raceInfo.race_id?.country, raceInfo.race_id?.name) as trackUrl"
+              *ngIf="raceInfo && assetService.getCircuitLayoutUrl(raceInfo.race_id.country, raceInfo.race_id.name) as trackUrl"
               class="hero-circuit-wrap">
               <img
                 [src]="trackUrl"
@@ -185,7 +187,7 @@ interface StatTile {
                 class="hero-circuit-img"
                 (error)="assetService.handleImageError($event, '/assets/images/circuit-placeholder.svg')">
             </div>
-            <div class="hero-main">
+            <div class="hero-main" [class.has-circuit]="!!(raceInfo && assetService.getCircuitLayoutUrl(raceInfo.race_id.country, raceInfo.race_id.name))">
               <span class="hero-kicker">
                 MotoGP {{ results.meta.year }}<ng-container *ngIf="raceInfo"> · Round {{ raceInfo.race_order }}</ng-container>
               </span>
@@ -279,9 +281,13 @@ interface StatTile {
 
               <!-- Expanded Quick Details on Click -->
               <div *ngIf="expandedRiderNumber === p.rider.number"
-                   class="mt-2.5 pt-2.5 border-t border-zinc-700/40 flex items-center justify-between text-xs text-zinc-300">
-                <span class="text-zinc-400">Posizione Ufficiale: <strong class="text-white">P{{ p.position }}</strong></span>
-                <span *ngIf="p.points !== undefined" class="font-bold text-red-400">+{{ p.points }} punti</span>
+                   class="mt-2.5 pt-2.5 border-t flex items-center justify-between text-xs"
+                   [ngClass]="theme.mode() === 'light' ? 'border-black/10 text-zinc-700' : 'border-zinc-700/40 text-zinc-300'">
+                <span [ngClass]="theme.mode() === 'light' ? 'text-zinc-600' : 'text-zinc-400'">
+                  Posizione Ufficiale:
+                  <strong [ngClass]="theme.mode() === 'light' ? 'text-zinc-900' : 'text-white'">P{{ p.position }}</strong>
+                </span>
+                <span *ngIf="p.points !== undefined" class="font-bold text-red-500">+{{ p.points }} punti</span>
               </div>
             </article>
           </section>
@@ -366,7 +372,19 @@ interface StatTile {
                 </ng-container>
 
                 <ng-container *ngSwitchCase="'gap'">
-                  <span class="gap-val">{{ gapLabel(r) }}</span>
+                  <ng-container *ngIf="r.status !== 'INSTND'; else classifiedGap">
+                    <span class="status-chip mobile-only-status" [ngClass]="getStatusClass(r.status)">{{ getStatusText(r.status) }}</span>
+                    <span class="gap-val desktop-only-gap">{{ gapLabel(r) }}</span>
+                  </ng-container>
+                  <ng-template #classifiedGap>
+                    <ng-container *ngIf="r.position === 1 && r.time && (activeSession === 'RAC' || activeSession === 'SPR'); else regularGap">
+                      <span class="gap-val mobile-leader-time">{{ r.time }}</span>
+                      <span class="gap-val desktop-only-gap">{{ gapLabel(r) }}</span>
+                    </ng-container>
+                    <ng-template #regularGap>
+                      <span class="gap-val">{{ gapLabel(r) }}</span>
+                    </ng-template>
+                  </ng-template>
                 </ng-container>
 
                 <ng-container *ngSwitchCase="'speed'">
@@ -438,6 +456,9 @@ export class MotoGPResultsComponent implements OnInit {
     { key: 'RAC', labelKey: 'motogp.results.race', icon: 'fa-solid fa-flag-checkered' },
   ];
 
+  private destroyRef = inject(DestroyRef);
+  public theme = inject(ThemeService);
+
   constructor(
     private dashboardService: DashboardService,
     private championshipService: ChampionshipService,
@@ -451,7 +472,7 @@ export class MotoGPResultsComponent implements OnInit {
   ) {}
 
   ngOnInit(): void {
-    this.route.params.subscribe(params => {
+    this.route.params.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(params => {
       const cParam = +params['championshipId'];
       const rParam = +params['calendarId'];
 
@@ -462,23 +483,35 @@ export class MotoGPResultsComponent implements OnInit {
         this.loadResults();
       } else {
         // Fallback for standalone /motogp-results
-        this.championshipService.getChampIdObs().subscribe(cId => {
+        this.championshipService.getChampIdObs().pipe(takeUntilDestroyed(this.destroyRef)).subscribe(cId => {
           if (!cId) return;
           this.championshipId = cId;
           this.dashboardService.getCalendar(cId).subscribe({
             next: (list: CalendarRace[]) => {
               this.calendarList = list || [];
+              if (!this.calendarList.length) {
+                this.calendarId = 0;
+                this.raceInfo = null;
+                this.loading = false;
+                return;
+              }
               const roundQuery = +this.route.snapshot.queryParamMap.get('round')!;
               const nowStr = new Date().toISOString().split('T')[0];
-              const pastRaces = list.filter(r => !r.cancelled && r.event_date <= nowStr);
+              const pastRaces = this.calendarList.filter(r => !r.cancelled && r.event_date <= nowStr);
               const targetRace = roundQuery
-                ? list.find(r => r.id === roundQuery || r.race_order === roundQuery)
-                : (pastRaces[pastRaces.length - 1] || list[0]);
-              this.calendarId = targetRace?.id || list[0]?.id || 0;
-              this.raceInfo = targetRace || list[0] || null;
+                ? this.calendarList.find(r => r.id === roundQuery || r.race_order === roundQuery)
+                : (pastRaces[pastRaces.length - 1] || this.calendarList[0]);
+              this.calendarId = targetRace?.id || this.calendarList[0]?.id || 0;
+              this.raceInfo = targetRace || this.calendarList[0] || null;
               if (this.calendarId) {
                 this.loadResults();
+              } else {
+                this.loading = false;
               }
+            },
+            error: () => {
+              this.loadError = true;
+              this.loading = false;
             }
           });
         });
@@ -486,7 +519,7 @@ export class MotoGPResultsComponent implements OnInit {
     });
 
     // Keep hardcoded/i18n labels in the view-model in sync with language switches
-    this.i18n.translations$.subscribe(() => this.rebuildView());
+    this.i18n.translations$.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(() => this.rebuildView());
   }
 
   loadCalendarList(): void {
@@ -507,8 +540,19 @@ export class MotoGPResultsComponent implements OnInit {
     this.loadResults();
   }
 
-  loadResults(): void {
-    if (!this.championshipId || !this.calendarId) return;
+  reload(done?: () => void): void {
+    if (!this.championshipId || !this.calendarId) {
+      done?.();
+      return;
+    }
+    this.loadResults(done);
+  }
+
+  loadResults(done?: () => void): void {
+    if (!this.championshipId || !this.calendarId) {
+      done?.();
+      return;
+    }
     this.loading = true;
     this.loadError = false;
     this.dashboardService.fetchMotoGPResults(this.championshipId, this.calendarId, false).subscribe({
@@ -518,11 +562,13 @@ export class MotoGPResultsComponent implements OnInit {
         this.pickDefaultSession();
         this.rebuildView();
         this.loading = false;
+        done?.();
       },
       error: (error) => {
         console.error('Error loading MotoGP results:', error);
         this.loadError = true;
         this.loading = false;
+        done?.();
       }
     });
 

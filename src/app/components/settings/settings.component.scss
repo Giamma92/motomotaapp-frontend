@@ -150,6 +150,10 @@
   flex-shrink: 0;
 }
 
+:host-context([data-theme='light']) .toggle-switch {
+  background: rgba(15, 23, 42, 0.22);
+}
+
 .toggle-switch::after {
   content: '';
   position: absolute;
@@ -173,7 +177,7 @@
 
 @media (max-width: 600px) {
   .settings-main {
-    padding: var(--content-offset-top) 10px 16px;
+    padding: var(--content-offset-top) 10px calc(var(--app-bottom-nav-height, 68px) + env(safe-area-inset-bottom, 24px) + 24px);
   }
 
   .settings-panel {
